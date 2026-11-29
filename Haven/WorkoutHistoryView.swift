@@ -609,7 +609,11 @@ struct ExerciseDetailCard: View {
                             .foregroundColor(.atlasTextMuted)
                             .frame(width: 60, alignment: .leading)
                         
-                        if set.isBodyweight {
+                        if set.measurement != .reps {
+                            Text(set.summary(unitFormatter: unitFormatter, separator: " × "))
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundColor(.atlasText)
+                        } else if set.isBodyweight {
                             Text("Bodyweight × \(set.reps)")
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundColor(.atlasText)

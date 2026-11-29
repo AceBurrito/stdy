@@ -20,6 +20,12 @@ struct SharedWorkoutState: Codable {
         let isBodyweight: Bool
         let isTimed: Bool
         let weightIncrement: Double
+        /// Timed or distance work: the unit shown after the amount ("s", " yd", " m").
+        /// nil = reps. Amounts in `SharedSet.reps` are seconds or yards/meters then.
+        var amountSuffix: String? = nil
+        
+        /// Lock screen +/− step for the amount.
+        var amountStep: Int { amountSuffix == nil ? 1 : 5 }
         
         /// Index of the next set to complete (0-based)
         var nextSetIndex: Int {

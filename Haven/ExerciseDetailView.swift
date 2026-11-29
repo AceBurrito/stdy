@@ -20,7 +20,41 @@ struct ExerciseDetailView: View {
     }
 
     private func metrics(for history: LiftHistory) -> [LiftMetric] {
-        history.isBodyweight ? [.reps] : [.e1rm, .topSet, .volume]
+        switch history.primaryMetric {
+        case .duration, .distance:
+            // Loaded carries and sleds can also progress by weight
+            let loaded = history.points.contains { $0.topWeight != nil }
+            return loaded ? [history.primaryMetric, .topSet] : [history.primaryMetric]
+        case .reps: return [.reps]
+        default: return [.e1rm, .topSet, .volume]
+        }
+    }
+    
+    private func heroTitle(_ history: LiftHistory) -> String {
+        switch history.primaryMetric {
+        case .duration: return "Longest hold, last session"
+        case .distance: return "Longest distance, last session"
+        case .reps: return "Best reps, last session"
+        default: return "Estimated 1RM, last session"
+        }
+    }
+    
+    private func heroUnit(_ history: LiftHistory) -> String {
+        switch history.primaryMetric {
+        case .duration: return ""
+        case .distance: return unitFormatter.shortDistanceUnit
+        case .reps: return "reps"
+        default: return unitFormatter.weightUnit
+        }
+    }
+    
+    /// Chart value in display units.
+    private func displayValue(_ value: Double, metric: LiftMetric) -> Double {
+        switch metric {
+        case .distance: return Double(unitFormatter.shortDistanceValue(meters: value))
+        case .reps, .duration: return value
+        default: return unitFormatter.fromLbs(value)
+        }
     }
 
     var body: some View {
@@ -52,7 +86,7 @@ struct ExerciseDetailView: View {
     private func heroPanel(_ history: LiftHistory) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(history.isBodyweight ? "Best reps, last session" : "Estimated 1RM, last session").steadyLabel()
+                Text(heroTitle(history)).steadyLabel()
                 Spacer()
                 TrendChip(trend: history.trend)
             }
@@ -60,7 +94,7 @@ struct ExerciseDetailView: View {
                 Text(primaryText(history.latest, history: history))
                     .font(SteadyType.display(48))
                     .foregroundColor(.atlasText)
-                Text(history.isBodyweight ? "reps" : unitFormatter.weightUnit)
+                Text(heroUnit(history))
                     .font(SteadyType.title)
                     .foregroundColor(.atlasTextMuted)
             }
@@ -73,7 +107,7 @@ struct ExerciseDetailView: View {
                 }
                 labeled("Sessions", "\(history.points.count)")
             }
-            if !history.isBodyweight {
+            if history.primaryMetric == .e1rm {
                 Text("e1RM uses the Epley formula on your best set, capped at 12 reps.")
                     .font(SteadyType.caption)
                     .foregroundColor(.steadyTextFaint)
@@ -93,7 +127,12 @@ struct ExerciseDetailView: View {
 
     private func primaryText(_ value: Double?, history: LiftHistory) -> String {
         guard let value else { return "—" }
-        return history.isBodyweight ? "\(Int(value))" : String(format: "%.0f", unitFormatter.fromLbs(value))
+        switch history.primaryMetric {
+        case .duration: return SetFormat.duration(Int(value))
+        case .distance: return "\(unitFormatter.shortDistanceValue(meters: value))"
+        case .reps: return "\(Int(value))"
+        default: return String(format: "%.0f", unitFormatter.fromLbs(value))
+        }
     }
 
     // MARK: - Chart
@@ -103,7 +142,7 @@ struct ExerciseDetailView: View {
         let selected = metric.flatMap { options.contains($0) ? $0 : nil } ?? options[0]
         let points = range.filter(history.points.compactMap { p -> SteadyChartPoint? in
             guard let v = p.value(for: selected) else { return nil }
-            let shown = selected == .reps ? v : unitFormatter.fromLbs(v)
+            let shown = displayValue(v, metric: selected)
             return SteadyChartPoint(date: p.date, value: shown, isHighlighted: p.isPR && selected == history.primaryMetric)
         })
 
@@ -141,6 +180,8 @@ struct ExerciseDetailView: View {
         let heaviest = history.points.filter { $0.topWeight != nil }.max { ($0.topWeight ?? 0) < ($1.topWeight ?? 0) }
         let mostVolume = history.points.filter { $0.volume > 0 }.max { $0.volume < $1.volume }
         let mostReps = history.points.max { $0.bestReps < $1.bestReps }
+        let longestHold = history.points.filter { $0.bestDuration > 0 }.max { $0.bestDuration < $1.bestDuration }
+        let longestDistance = history.points.filter { $0.bestDistance > 0 }.max { $0.bestDistance < $1.bestDistance }
 
         return VStack(alignment: .leading, spacing: 0) {
             Text("Records").steadySectionHeader().padding(.bottom, 8)
@@ -148,13 +189,19 @@ struct ExerciseDetailView: View {
                 recordRow("Best e1RM", unitFormatter.displayWeightInt(v), p.date)
             }
             if let p = heaviest, let w = p.topWeight {
-                recordRow("Heaviest set", "\(unitFormatter.displayWeightInt(w)) × \(p.topReps)", p.date)
+                recordRow("Heaviest set", p.topReps > 0 ? "\(unitFormatter.displayWeightInt(w)) × \(p.topReps)" : unitFormatter.displayWeightInt(w), p.date)
             }
             if let p = mostVolume {
                 recordRow("Most volume", unitFormatter.displayVolume(p.volume), p.date)
             }
             if let p = mostReps, p.bestReps > 0 {
                 recordRow("Most reps", "\(p.bestReps)", p.date)
+            }
+            if let p = longestHold {
+                recordRow("Longest hold", SetFormat.duration(p.bestDuration), p.date)
+            }
+            if let p = longestDistance {
+                recordRow("Longest distance", unitFormatter.displayShortDistance(meters: p.bestDistance), p.date)
             }
         }
         .steadyPanel()
@@ -217,11 +264,8 @@ struct ExerciseDetailView: View {
     }
 
     private func setsText(_ sets: [WorkoutSet]) -> String {
-        sets.map { set in
-            if set.isBodyweight || (set.weight ?? 0) == 0 { return "BW×\(set.reps)" }
-            return "\(Int(unitFormatter.fromLbs(set.weight ?? 0).rounded()))×\(set.reps)"
-        }
-        .joined(separator: "  ")
+        sets.map { $0.summary(unitFormatter: unitFormatter) }
+            .joined(separator: "  ")
     }
 }
 

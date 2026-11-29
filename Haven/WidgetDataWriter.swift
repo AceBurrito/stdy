@@ -116,7 +116,7 @@ enum WidgetSync {
             (plannedDay?.exercises ?? [])
                 .sorted { $0.orderIndex < $1.orderIndex }
                 .map { exercise in
-                    let scheme = exercise.targetReps.map { "\(exercise.targetSets) × \($0)" } ?? "\(exercise.targetSets) sets"
+                    let scheme = exercise.targetReps.map { "\(exercise.targetSets) × \(ExerciseLibrary.targetText($0, forName: exercise.name, unitFormatter: unitFormatter))" } ?? "\(exercise.targetSets) sets"
                     return "\(exercise.name)\t\(scheme)"
                 }
 

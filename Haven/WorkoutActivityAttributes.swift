@@ -33,6 +33,14 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         
         // Workout finished
         var isWorkoutComplete: Bool = false
+        
+        // Timed or distance sets: "s", " yd", " m". nil = reps.
+        var amountSuffix: String? = nil
+        
+        var isRepBased: Bool { amountSuffix == nil }
+        
+        /// "10", "45s", "40 yd"
+        var amountText: String { "\(nextReps)\(amountSuffix ?? "")" }
     }
     
     // Static context (set once when activity starts)

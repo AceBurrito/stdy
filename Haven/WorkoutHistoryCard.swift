@@ -183,6 +183,9 @@ struct ExerciseSnapshotRow: View {
     }
     
     private var formattedBestSet: String {
+        if let set = snapshot.bestSet, set.measurement != .reps {
+            return set.summary(unitFormatter: unitFormatter, separator: " × ")
+        }
         if snapshot.isBodyweight {
             return "BW × \(snapshot.bestSetReps)"
         }
@@ -199,6 +202,8 @@ struct ExerciseSnapshot: Identifiable {
     let bestSetReps: Int
     let isBodyweight: Bool
     let progressionIndicator: ProgressionIndicator?
+    /// The set behind bestSetWeight/Reps (used to show timed and distance sets)
+    var bestSet: WorkoutSet? = nil
     
     var bestSetDescription: String {
         if isBodyweight {
@@ -246,7 +251,8 @@ struct WorkoutSnapshotBuilder {
                 bestSetWeight: bestSet?.weight ?? 0,
                 bestSetReps: bestSet?.reps ?? 0,
                 isBodyweight: isBodyweight,
-                progressionIndicator: indicator
+                progressionIndicator: indicator,
+                bestSet: bestSet
             )
         }
     }
@@ -281,6 +287,15 @@ struct WorkoutSnapshotBuilder {
     }
     
     private static func findBestSet(in exercise: Exercise) -> WorkoutSet? {
+        // Timed and distance work: the longest set, heaviest breaking ties
+        switch exercise.loggedMeasurement {
+        case .time:
+            return exercise.sets.max { ($0.durationSeconds, $0.weight ?? 0) < ($1.durationSeconds, $1.weight ?? 0) }
+        case .distance:
+            return exercise.sets.max { ($0.distanceMeters, $0.weight ?? 0) < ($1.distanceMeters, $1.weight ?? 0) }
+        case .reps:
+            break
+        }
         let weightedSets = exercise.sets.filter { ($0.weight ?? 0) > 0 && !$0.isBodyweight }
         if !weightedSets.isEmpty {
             return weightedSets.max(by: { a, b in
@@ -304,6 +319,25 @@ struct WorkoutSnapshotBuilder {
         )
         
         guard let prev = previous else { return nil }
+        
+        // Timed and distance work: longer hold or further distance than last time
+        let measurement = exercise.loggedMeasurement
+        if measurement != .reps {
+            guard prev.loggedMeasurement == measurement,
+                  let curr = findBestSet(in: exercise), let last = findBestSet(in: prev) else { return nil }
+            if measurement == .time {
+                let diff = curr.durationSeconds - last.durationSeconds
+                if diff > 0 { return .init(text: "▲ +\(diff)s", weightDiff: nil, color: .atlasPrimary) }
+                if diff < 0 { return .init(text: "▼", weightDiff: nil, color: .atlasAccent) }
+            } else {
+                if curr.distanceMeters > last.distanceMeters + 0.5 { return .init(text: "▲", weightDiff: nil, color: .atlasPrimary) }
+                if curr.distanceMeters < last.distanceMeters - 0.5 { return .init(text: "▼", weightDiff: nil, color: .atlasAccent) }
+            }
+            if let cw = curr.weight, let lw = last.weight, cw > lw {
+                return .init(text: "▲", weightDiff: cw - lw, color: .atlasPrimary)
+            }
+            return nil
+        }
         
         let currentE1RM = EstimatedMaxCalculator.bestE1RM(from: exercise)
         let prevE1RM = EstimatedMaxCalculator.bestE1RM(from: prev)

@@ -137,7 +137,7 @@ struct TrainingDayPanel: View {
                         Spacer(minLength: 8)
 
                         if let reps = exercise.targetReps {
-                            Text("\(exercise.targetSets) × \(reps)")
+                            Text("\(exercise.targetSets) × \(ExerciseLibrary.targetText(reps, forName: exercise.name, unitFormatter: unitFormatter))")
                                 .font(SteadyType.metric(14, weight: .medium))
                                 .foregroundColor(.atlasTextMuted)
                         }

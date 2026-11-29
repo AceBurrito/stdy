@@ -27,6 +27,7 @@ struct WorkoutDraft: Codable {
         let weightIncrement: Double
         let isBodyweight: Bool
         let isTimed: Bool
+        var measurement: MeasurementType? = nil   // nil in drafts saved before measurement types
     }
     
     struct DraftSet: Codable {
@@ -38,6 +39,7 @@ struct WorkoutDraft: Codable {
         let isTimed: Bool
         let isCompleted: Bool
         let rpe: Int?
+        var measurement: MeasurementType? = nil
     }
 }
 
@@ -66,7 +68,8 @@ final class WorkoutDraftManager {
                         isBodyweight: set.isBodyweight,
                         isTimed: set.isTimed,
                         isCompleted: set.isCompleted,
-                        rpe: set.rpe
+                        rpe: set.rpe,
+                        measurement: set.measurement
                     )
                 },
                 lastPerformance: exercise.lastPerformance,
@@ -74,7 +77,8 @@ final class WorkoutDraftManager {
                 progressionSuggestion: exercise.progressionSuggestion,
                 weightIncrement: exercise.weightIncrement,
                 isBodyweight: exercise.isBodyweight,
-                isTimed: exercise.isTimed
+                isTimed: exercise.isTimed,
+                measurement: exercise.measurement
             )
         }
         
@@ -135,7 +139,7 @@ final class WorkoutDraftManager {
                         actualWeight: draftSet.actualWeight,
                         actualReps: draftSet.actualReps,
                         isBodyweight: draftSet.isBodyweight,
-                        isTimed: draftSet.isTimed,
+                        measurement: draftSet.measurement ?? (draftSet.isTimed ? .time : .reps),
                         isCompleted: draftSet.isCompleted,
                         rpe: draftSet.rpe
                     )
@@ -145,7 +149,7 @@ final class WorkoutDraftManager {
                 progressionSuggestion: draftExercise.progressionSuggestion,
                 weightIncrement: draftExercise.weightIncrement,
                 isBodyweight: draftExercise.isBodyweight,
-                isTimed: draftExercise.isTimed
+                measurement: draftExercise.measurement ?? (draftExercise.isTimed ? .time : .reps)
             )
         }
     }

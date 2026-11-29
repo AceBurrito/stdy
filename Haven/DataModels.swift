@@ -495,6 +495,12 @@ class WorkoutSet {
     var rpe: Int?
     var isBodyweight: Bool = false
     
+    // Measurement (see SetMeasurement.swift). "" = logged before measurement
+    // types existed; SetMeasurementMigration stamps those on launch.
+    var measurementRaw: String = ""
+    var durationSeconds: Int = 0     // timed sets
+    var distanceMeters: Double = 0   // distance sets
+    
     var exercise: Exercise?
     
     init(setNumber: Int, weight: Double?, reps: Int, isBodyweight: Bool = false) {
@@ -503,6 +509,21 @@ class WorkoutSet {
         self.weight = weight
         self.reps = reps
         self.isBodyweight = isBodyweight
+        self.measurementRaw = MeasurementType.reps.rawValue
+    }
+    
+    /// A timed or distance set. `reps` stays 0 so e1RM and tonnage skip it.
+    init(setNumber: Int, weight: Double?, isBodyweight: Bool, measurement: MeasurementType, amount: Int, distanceMeters: Double = 0) {
+        self.id = UUID()
+        self.setNumber = setNumber
+        self.weight = weight
+        self.isBodyweight = isBodyweight
+        self.measurementRaw = measurement.rawValue
+        switch measurement {
+        case .reps: self.reps = amount
+        case .time: self.durationSeconds = amount
+        case .distance: self.distanceMeters = distanceMeters
+        }
     }
 }
 

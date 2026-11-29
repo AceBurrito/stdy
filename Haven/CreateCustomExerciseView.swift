@@ -10,6 +10,7 @@ import SwiftData
 struct CreateCustomExerciseView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.unitFormatter) private var unitFormatter
     
     /// Called with the new ExerciseDefinition after successful creation.
     let onCreated: (ExerciseDefinition) -> Void
@@ -22,7 +23,7 @@ struct CreateCustomExerciseView: View {
     @State private var selectedEquipment: Equipment = .dumbbell
     @State private var selectedCategory: ExerciseCategory = .compound
     @State private var isUnilateral: Bool = false
-    @State private var isTimed: Bool = false
+    @State private var measurement: MeasurementType = .reps
     @State private var defaultSets: Int = 3
     @State private var defaultReps: Int = 10
     @State private var showNameError: Bool = false
@@ -46,6 +47,9 @@ struct CreateCustomExerciseView: View {
                         
                         // Type (Compound / Isolation)
                         typeSection
+                        
+                        // Track by (Reps / Time / Distance)
+                        measurementSection
                         
                         // Options
                         optionsSection
@@ -206,6 +210,72 @@ struct CreateCustomExerciseView: View {
         }
     }
     
+    // MARK: - Measurement Section
+    
+    private var measurementSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("TRACK BY")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.atlasAccent)
+                .tracking(2)
+            
+            HStack(spacing: 0) {
+                ForEach(MeasurementType.allCases) { type in
+                    Button {
+                        measurement = type
+                        defaultReps = defaultAmount(for: type)
+                    } label: {
+                        Text(type.title)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(measurement == type ? .atlasBackground : .atlasTextMuted)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(measurement == type ? Color.atlasPrimary : Color.clear)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .background(Color.white.opacity(0.06))
+            .cornerRadius(8)
+            
+            Text(measurementHint)
+                .font(.system(size: 12))
+                .foregroundColor(.atlasTextMuted)
+        }
+    }
+    
+    private var measurementHint: String {
+        switch measurement {
+        case .reps: return "Weight × reps. Counts toward e1RM and volume."
+        case .time: return "Holds and timed work. Starting a set runs a countdown."
+        case .distance: return "Carries, sleds, and crawls, in \(unitFormatter.shortDistanceUnit)."
+        }
+    }
+    
+    private func defaultAmount(for type: MeasurementType) -> Int {
+        switch type {
+        case .reps: return 10
+        case .time: return 30
+        case .distance: return 20
+        }
+    }
+    
+    private var amountLabel: String {
+        switch measurement {
+        case .reps: return "Reps"
+        case .time: return "Seconds"
+        case .distance: return unitFormatter.shortDistanceUnit == "yd" ? "Yards" : "Meters"
+        }
+    }
+    
+    private var amountRange: (min: Int, max: Int) {
+        switch measurement {
+        case .reps: return (1, 30)
+        case .time: return (5, 300)
+        case .distance: return (5, 200)
+        }
+    }
+    
     // MARK: - Options Section
     
     private var optionsSection: some View {
@@ -221,18 +291,6 @@ struct CreateCustomExerciseView: View {
                         .font(.system(size: 15))
                         .foregroundColor(.atlasText)
                     Text("Tracks left and right sides separately")
-                        .font(.system(size: 12))
-                        .foregroundColor(.atlasTextMuted)
-                }
-            }
-            .tint(.atlasPrimary)
-            
-            Toggle(isOn: $isTimed) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Timed (seconds instead of reps)")
-                        .font(.system(size: 15))
-                        .foregroundColor(.atlasText)
-                    Text("For holds, carries, and timed exercises")
                         .font(.system(size: 12))
                         .foregroundColor(.atlasTextMuted)
                 }
@@ -286,15 +344,14 @@ struct CreateCustomExerciseView: View {
                 }
                 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(isTimed ? "Seconds" : "Reps")
+                    Text(amountLabel)
                         .font(.system(size: 13))
                         .foregroundColor(.atlasTextMuted)
                     
                     HStack(spacing: 12) {
                         Button {
-                            let step = isTimed ? 5 : 1
-                            let min = isTimed ? 5 : 1
-                            if defaultReps > min { defaultReps -= step }
+                            let step = measurement.amountStep
+                            if defaultReps - step >= amountRange.min { defaultReps -= step }
                         } label: {
                             Image(systemName: "minus.circle.fill")
                                 .font(.system(size: 22))
@@ -308,9 +365,8 @@ struct CreateCustomExerciseView: View {
                             .frame(width: 36, alignment: .center)
                         
                         Button {
-                            let step = isTimed ? 5 : 1
-                            let max = isTimed ? 120 : 30
-                            if defaultReps < max { defaultReps += step }
+                            let step = measurement.amountStep
+                            if defaultReps + step <= amountRange.max { defaultReps += step }
                         } label: {
                             Image(systemName: "plus.circle.fill")
                                 .font(.system(size: 22))
@@ -361,7 +417,7 @@ struct CreateCustomExerciseView: View {
             equipment: selectedEquipment,
             isBodyweight: selectedEquipment == .bodyweight,
             isUnilateral: isUnilateral,
-            isTimed: isTimed,
+            measurement: measurement,
             defaultSets: defaultSets,
             defaultReps: defaultReps
         )
