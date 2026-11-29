@@ -96,8 +96,7 @@ struct LiftRow: View {
 
     private var latestText: String {
         guard let latest = history.latest else { return "—" }
-        if history.isBodyweight { return "\(Int(latest)) reps" }
-        return unitFormatter.displayWeightInt(latest)
+        return history.formatPrimary(latest, unitFormatter: unitFormatter)
     }
 
     var body: some View {
@@ -126,7 +125,7 @@ struct LiftRow: View {
                 Text(latestText)
                     .font(SteadyType.metric(15))
                     .foregroundColor(.atlasText)
-                Text(history.isBodyweight ? "best reps" : "e1RM")
+                Text(history.primaryLabel)
                     .font(SteadyType.caption)
                     .foregroundColor(.steadyTextFaint)
             }

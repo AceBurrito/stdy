@@ -96,7 +96,8 @@ struct LogSetIntent: LiveActivityIntent {
             totalExercises: state.exercises.count,
             completedExercises: state.totalCompletedExercises,
             workoutStartTime: state.workoutStartTime,
-            isWorkoutComplete: workoutComplete
+            isWorkoutComplete: workoutComplete,
+            amountSuffix: exercise.amountSuffix
         )
         
         let content = ActivityContent(state: contentState, staleDate: restEnd)
@@ -133,7 +134,8 @@ struct SkipRestIntent: LiveActivityIntent {
             workoutName: state.workoutName,
             totalExercises: state.exercises.count,
             completedExercises: state.totalCompletedExercises,
-            workoutStartTime: state.workoutStartTime
+            workoutStartTime: state.workoutStartTime,
+            amountSuffix: exercise.amountSuffix
         )
         
         let content = ActivityContent(state: contentState, staleDate: nil)
@@ -180,7 +182,8 @@ struct AddRestTimeIntent: LiveActivityIntent {
             workoutName: state.workoutName,
             totalExercises: state.exercises.count,
             completedExercises: state.totalCompletedExercises,
-            workoutStartTime: state.workoutStartTime
+            workoutStartTime: state.workoutStartTime,
+            amountSuffix: exercise.amountSuffix
         )
         
         let content = ActivityContent(state: contentState, staleDate: nil)
@@ -227,7 +230,8 @@ struct SubtractRestTimeIntent: LiveActivityIntent {
             workoutName: state.workoutName,
             totalExercises: state.exercises.count,
             completedExercises: state.totalCompletedExercises,
-            workoutStartTime: state.workoutStartTime
+            workoutStartTime: state.workoutStartTime,
+            amountSuffix: exercise.amountSuffix
         )
         
         let content = ActivityContent(state: contentState, staleDate: nil)
@@ -308,7 +312,7 @@ struct AddRepIntent: LiveActivityIntent {
         let nextSetIdx = state.exercises[exIndex].nextSetIndex
         guard nextSetIdx < state.exercises[exIndex].sets.count else { return .result() }
         
-        state.exercises[exIndex].sets[nextSetIdx].reps += 1
+        state.exercises[exIndex].sets[nextSetIdx].reps += state.exercises[exIndex].amountStep
         
         SharedWorkoutStore.save(state)
         await refreshActivity(state: state)
@@ -333,7 +337,7 @@ struct SubtractRepIntent: LiveActivityIntent {
         let nextSetIdx = state.exercises[exIndex].nextSetIndex
         guard nextSetIdx < state.exercises[exIndex].sets.count else { return .result() }
         
-        state.exercises[exIndex].sets[nextSetIdx].reps = max(0, state.exercises[exIndex].sets[nextSetIdx].reps - 1)
+        state.exercises[exIndex].sets[nextSetIdx].reps = max(0, state.exercises[exIndex].sets[nextSetIdx].reps - state.exercises[exIndex].amountStep)
         
         SharedWorkoutStore.save(state)
         await refreshActivity(state: state)
@@ -370,7 +374,8 @@ private func refreshActivity(state: SharedWorkoutState) async {
         workoutName: state.workoutName,
         totalExercises: state.exercises.count,
         completedExercises: state.totalCompletedExercises,
-        workoutStartTime: state.workoutStartTime
+        workoutStartTime: state.workoutStartTime,
+        amountSuffix: exercise.amountSuffix
     )
     
     let content = ActivityContent(state: contentState, staleDate: nil)

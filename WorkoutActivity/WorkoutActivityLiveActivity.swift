@@ -216,11 +216,11 @@ struct WorkoutActivityLiveActivity: Widget {
                         .foregroundColor(.white.opacity(0.45))
                     
                     if !context.state.isBodyweight, let w = context.state.nextWeight {
-                        Text(" · \(Int(w)) × \(context.state.nextReps)")
+                        Text(" · \(Int(w)) × \(context.state.amountText)")
                             .font(.system(size: 12))
                             .foregroundColor(.white.opacity(0.45))
                     } else if context.state.isBodyweight {
-                        Text(" · BW × \(context.state.nextReps)")
+                        Text(context.state.isRepBased ? " · BW × \(context.state.amountText)" : " · \(context.state.amountText)")
                             .font(.system(size: 12))
                             .foregroundColor(.white.opacity(0.45))
                     }
@@ -325,14 +325,16 @@ struct WorkoutActivityLiveActivity: Widget {
             
             HStack(spacing: 6) {
                 if context.state.isBodyweight {
-                    Text("BW")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.white.opacity(0.5))
-                        .padding(.horizontal, 4)
-                    
-                    Text("×")
-                        .font(.system(size: 15))
-                        .foregroundColor(.white.opacity(0.35))
+                    if context.state.isRepBased {
+                        Text("BW")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.white.opacity(0.5))
+                            .padding(.horizontal, 4)
+                        
+                        Text("×")
+                            .font(.system(size: 15))
+                            .foregroundColor(.white.opacity(0.35))
+                    }
                     
                     Button(intent: SubtractRepIntent()) {
                         Text("−")
@@ -344,7 +346,7 @@ struct WorkoutActivityLiveActivity: Widget {
                     }
                     .buttonStyle(.plain)
                     
-                    Text("\(context.state.nextReps)")
+                    Text(context.state.amountText)
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(minWidth: 28)
@@ -401,7 +403,7 @@ struct WorkoutActivityLiveActivity: Widget {
                     }
                     .buttonStyle(.plain)
                     
-                    Text("\(context.state.nextReps)")
+                    Text(context.state.amountText)
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(minWidth: 28)
@@ -467,11 +469,11 @@ struct WorkoutActivityLiveActivity: Widget {
     @ViewBuilder
     private func weightRepsCompact(context: ActivityViewContext<WorkoutActivityAttributes>) -> some View {
         if context.state.isBodyweight {
-            Text("BW×\(context.state.nextReps)")
+            Text(context.state.isRepBased ? "BW×\(context.state.amountText)" : context.state.amountText)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundColor(.white.opacity(0.8))
         } else if let w = context.state.nextWeight {
-            Text("\(Int(w))×\(context.state.nextReps)")
+            Text("\(Int(w))×\(context.state.amountText)")
                 .font(.system(size: 15, weight: .medium))
                 .foregroundColor(.white.opacity(0.8))
         }

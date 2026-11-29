@@ -68,9 +68,14 @@ enum DailyInsightsEngine {
         let previousBest = lift.points.dropLast().compactMap { $0.value(for: lift.primaryMetric) }.max()
         let value = point.value(for: lift.primaryMetric) ?? 0
         let detail: String
-        if lift.isBodyweight {
+        switch lift.primaryMetric {
+        case .duration, .distance:
+            let unitFormatter = input.unitFormatter
+            let verb = lift.primaryMetric == .duration ? "Held" : "Covered"
+            detail = "\(verb) \(lift.formatPrimary(value, unitFormatter: unitFormatter)), up from \(lift.formatPrimary(previousBest ?? 0, unitFormatter: unitFormatter)). Match it on every set before going further."
+        case .reps:
             detail = "\(Int(value)) reps, up from \(Int(previousBest ?? 0)). Hold that rep count next time before adding more."
-        } else {
+        default:
             let gain = input.unitFormatter.fromLbs(value - (previousBest ?? value))
             detail = String(format: "Estimated 1RM %@, up %.0f %@. Repeat the weight next session and add a rep before adding load.",
                             input.unitFormatter.displayWeightInt(value), gain, input.unitFormatter.weightUnit)

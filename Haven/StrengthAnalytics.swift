@@ -167,13 +167,13 @@ enum MuscleVolume {
         return cal.date(from: comps) ?? cal.startOfDay(for: date)
     }
 
-    /// Working sets (reps > 0) per muscle group in [start, end).
+    /// Working sets (any set that recorded reps, time, or distance) per muscle group in [start, end).
     static func sets(in sessions: [WorkoutSession], from start: Date, to end: Date, resolver: MuscleGroupResolver) -> [MuscleGroup: Double] {
         var totals: [MuscleGroup: Double] = [:]
         for session in sessions where session.date >= start && session.date < end {
             for exercise in session.exercises {
                 guard let group = resolver.group(for: exercise.name) else { continue }
-                let working = Double(exercise.sets.filter { $0.reps > 0 }.count)
+                let working = Double(exercise.sets.filter { $0.isWorkingSet }.count)
                 totals[group, default: 0] += working
                 for secondary in resolver.secondaryGroups(for: exercise.name) {
                     totals[secondary, default: 0] += working * SecondaryMuscles.setWeight
@@ -230,7 +230,7 @@ enum MuscleVolume {
             let count = sessions
                 .filter { $0.date >= start && $0.date < end }
                 .reduce(0) { total, session in
-                    total + session.exercises.reduce(0) { $0 + $1.sets.filter { $0.reps > 0 }.count }
+                    total + session.exercises.reduce(0) { $0 + $1.sets.filter { $0.isWorkingSet }.count }
                 }
             return (weekStart: start, sets: count)
         }
@@ -240,7 +240,7 @@ enum MuscleVolume {
 // MARK: - Per-Exercise Progression
 
 enum LiftMetric: String, CaseIterable, Identifiable {
-    case e1rm, topSet, volume, reps
+    case e1rm, topSet, volume, reps, duration, distance
 
     var id: String { rawValue }
 
@@ -250,8 +250,13 @@ enum LiftMetric: String, CaseIterable, Identifiable {
         case .topSet: return "Top set"
         case .volume: return "Volume"
         case .reps: return "Best reps"
+        case .duration: return "Best hold"
+        case .distance: return "Best distance"
         }
     }
+
+    /// Value is in lbs and needs converting for display.
+    var isWeight: Bool { self == .e1rm || self == .topSet || self == .volume }
 }
 
 struct LiftSessionPoint: Identifiable {
@@ -262,6 +267,10 @@ struct LiftSessionPoint: Identifiable {
     let topReps: Int         // reps on that set (or best reps for bodyweight)
     let volume: Double       // Σ weight × reps
     let bestReps: Int
+    /// Longest timed set, seconds (0 if none)
+    var bestDuration: Int = 0
+    /// Longest distance set, meters (0 if none)
+    var bestDistance: Double = 0
     let sets: [WorkoutSet]
     /// Set a new best e1RM (or best reps for bodyweight) compared with everything before it
     var isPR: Bool = false
@@ -272,6 +281,8 @@ struct LiftSessionPoint: Identifiable {
         case .topSet: return topWeight
         case .volume: return volume > 0 ? volume : nil
         case .reps: return bestReps > 0 ? Double(bestReps) : nil
+        case .duration: return bestDuration > 0 ? Double(bestDuration) : nil
+        case .distance: return bestDistance > 0 ? bestDistance : nil
         }
     }
 }
@@ -293,13 +304,44 @@ struct LiftHistory {
     let name: String
     let group: MuscleGroup?
     let isBodyweight: Bool
+    /// What the most recent session measured: reps, time, or distance
+    var measurement: MeasurementType = .reps
     /// Oldest first, one point per session
     let points: [LiftSessionPoint]
 
     var lastDate: Date? { points.last?.date }
 
-    /// Main metric for this lift: e1RM, or best reps for bodyweight work
-    var primaryMetric: LiftMetric { isBodyweight ? .reps : .e1rm }
+    /// Main metric for this lift: e1RM, best reps for bodyweight work,
+    /// longest hold for timed work, furthest distance for carries and sleds.
+    var primaryMetric: LiftMetric { LiftHistory.primaryMetric(measurement: measurement, isBodyweight: isBodyweight) }
+
+    static func primaryMetric(measurement: MeasurementType, isBodyweight: Bool) -> LiftMetric {
+        switch measurement {
+        case .time: return .duration
+        case .distance: return .distance
+        case .reps: return isBodyweight ? .reps : .e1rm
+        }
+    }
+
+    /// Short label under the primary value: "e1RM", "best reps", "best hold", "best distance".
+    var primaryLabel: String {
+        switch primaryMetric {
+        case .e1rm: return "e1RM"
+        case .duration: return "best hold"
+        case .distance: return "best distance"
+        default: return "best reps"
+        }
+    }
+
+    /// A primary-metric value with its unit: "225 lbs", "12 reps", "1:15", "40 yd".
+    func formatPrimary(_ value: Double, unitFormatter: UnitFormatter) -> String {
+        switch primaryMetric {
+        case .duration: return SetFormat.duration(Int(value))
+        case .distance: return unitFormatter.displayShortDistance(meters: value)
+        case .reps: return "\(Int(value)) reps"
+        default: return unitFormatter.displayWeightInt(value)
+        }
+    }
 
     var latest: Double? { points.last?.value(for: primaryMetric) }
     var best: Double? { points.compactMap { $0.value(for: primaryMetric) }.max() }
@@ -328,40 +370,48 @@ struct LiftHistory {
 
 enum LiftAnalytics {
     static func point(for exercise: Exercise, date: Date, bodyweightLift: Bool) -> LiftSessionPoint {
-        let working = exercise.sets.filter { $0.reps > 0 }
-        let weighted = working.filter { !$0.isBodyweight && ($0.weight ?? 0) > 0 }
+        let working = exercise.sets.filter { $0.isWorkingSet }
+        let repSets = working.filter { $0.measurement == .reps }
+        let weighted = working.filter { $0.hasLoad }
         let top = weighted.max { ($0.weight ?? 0, $0.reps) < ($1.weight ?? 0, $1.reps) }
         let e1rm = bodyweightLift ? nil : EstimatedMaxCalculator.bestE1RM(from: exercise)
         let volume = weighted.reduce(0.0) { $0 + ($1.weight ?? 0) * Double($1.reps) }
+        let bestDuration = working.filter { $0.measurement == .time }.map(\.durationSeconds).max() ?? 0
+        let bestDistance = working.filter { $0.measurement == .distance }.map(\.distanceMeters).max() ?? 0
 
         return LiftSessionPoint(
             date: date,
             e1rm: e1rm,
             topWeight: top?.weight,
-            topReps: top?.reps ?? (working.map(\.reps).max() ?? 0),
+            topReps: top?.reps ?? (repSets.map(\.reps).max() ?? 0),
             volume: volume,
-            bestReps: working.map(\.reps).max() ?? 0,
+            bestReps: repSets.map(\.reps).max() ?? 0,
+            bestDuration: bestDuration,
+            bestDistance: bestDistance,
             sets: exercise.sets.sorted { $0.setNumber < $1.setNumber }
         )
     }
 
     /// Every lift the user has logged, newest activity first.
     static func histories(sessions: [WorkoutSession], resolver: MuscleGroupResolver) -> [LiftHistory] {
-        var byName: [String: (name: String, points: [LiftSessionPoint])] = [:]
+        var byName: [String: (name: String, points: [LiftSessionPoint], measurements: [(Date, MeasurementType)])] = [:]
         for session in sessions {
             for exercise in session.exercises where !exercise.sets.isEmpty {
                 let key = exercise.name.lowercased()
                 let isBW = resolver.isBodyweight(exercise.name) || exercise.sets.allSatisfy { $0.isBodyweight || ($0.weight ?? 0) == 0 }
                 let p = point(for: exercise, date: session.date, bodyweightLift: isBW)
-                byName[key, default: (name: exercise.name, points: [])].points.append(p)
+                byName[key, default: (name: exercise.name, points: [], measurements: [])].points.append(p)
+                byName[key]?.measurements.append((session.date, exercise.loggedMeasurement))
             }
         }
 
         return byName.values.map { entry in
             let isBW = resolver.isBodyweight(entry.name)
                 || entry.points.allSatisfy { $0.e1rm == nil }
-            let sorted = mergeSameDay(entry.points.sorted { $0.date < $1.date })
-            return LiftHistory(name: entry.name, group: resolver.group(for: entry.name), isBodyweight: isBW, points: markPRs(sorted, bodyweight: isBW))
+            let measurement = entry.measurements.max { $0.0 < $1.0 }?.1 ?? .reps
+            let metric = LiftHistory.primaryMetric(measurement: measurement, isBodyweight: isBW)
+            let sorted = mergeSameDay(entry.points.sorted { $0.date < $1.date }, metric: metric)
+            return LiftHistory(name: entry.name, group: resolver.group(for: entry.name), isBodyweight: isBW, measurement: measurement, points: markPRs(sorted, metric: metric))
         }
         .sorted { ($0.lastDate ?? .distantPast) > ($1.lastDate ?? .distantPast) }
     }
@@ -373,11 +423,11 @@ enum LiftAnalytics {
     }
 
     /// Two entries of the same lift in one session or day keep the better one.
-    private static func mergeSameDay(_ points: [LiftSessionPoint]) -> [LiftSessionPoint] {
+    private static func mergeSameDay(_ points: [LiftSessionPoint], metric: LiftMetric) -> [LiftSessionPoint] {
         var result: [LiftSessionPoint] = []
         for p in points {
             if let last = result.last, Calendar.current.isDate(last.date, inSameDayAs: p.date) {
-                let better = (p.e1rm ?? Double(p.bestReps)) > (last.e1rm ?? Double(last.bestReps)) ? p : last
+                let better = (p.value(for: metric) ?? 0) > (last.value(for: metric) ?? 0) ? p : last
                 result[result.count - 1] = better
             } else {
                 result.append(p)
@@ -386,13 +436,13 @@ enum LiftAnalytics {
         return result
     }
 
-    private static func markPRs(_ points: [LiftSessionPoint], bodyweight: Bool) -> [LiftSessionPoint] {
+    private static func markPRs(_ points: [LiftSessionPoint], metric: LiftMetric) -> [LiftSessionPoint] {
         var best = 0.0
-        return points.enumerated().map { index, p in
+        return points.map { p in
             var copy = p
-            let value = bodyweight ? Double(p.bestReps) : (p.e1rm ?? 0)
-            // The first session is a baseline, not a PR
-            copy.isPR = index > 0 && value > best
+            let value = p.value(for: metric) ?? 0
+            // The first session with a value is a baseline, not a PR
+            copy.isPR = best > 0 && value > best
             best = max(best, value)
             return copy
         }

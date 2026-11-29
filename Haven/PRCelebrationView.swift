@@ -131,6 +131,8 @@ struct PRBadge: View {
         case "weight": return "scalemass.fill"
         case "reps": return "repeat"
         case "volume": return "chart.bar.fill"
+        case "duration": return "timer"
+        case "distance": return "arrow.left.and.right"
         default: return "star.fill"
         }
     }
@@ -140,6 +142,8 @@ struct PRBadge: View {
         case "weight": return "Max Weight"
         case "reps": return "Max Reps"
         case "volume": return "Total Volume"
+        case "duration": return "Longest Hold"
+        case "distance": return "Longest Distance"
         default: return "Personal Record"
         }
     }
@@ -149,6 +153,8 @@ struct PRBadge: View {
         case "weight": return unitFormatter.displayWeightInt(value)
         case "reps": return "\(Int(value)) reps"
         case "volume": return unitFormatter.displayVolume(value)
+        case "duration": return SetFormat.duration(Int(value))
+        case "distance": return unitFormatter.displayShortDistance(meters: value)
         default: return "\(Int(value))"
         }
     }

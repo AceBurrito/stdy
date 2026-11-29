@@ -26,7 +26,8 @@ final class WorkoutLiveActivityManager {
         totalExercises: Int,
         nextWeight: Double?,
         nextReps: Int,
-        isBodyweight: Bool
+        isBodyweight: Bool,
+        amountSuffix: String? = nil
     ) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             print("⚠️ Live Activities not enabled")
@@ -51,7 +52,8 @@ final class WorkoutLiveActivityManager {
             workoutName: workoutName,
             totalExercises: totalExercises,
             completedExercises: 0,
-            workoutStartTime: now
+            workoutStartTime: now,
+            amountSuffix: amountSuffix
         )
         
         let content = ActivityContent(state: initialState, staleDate: nil)
@@ -77,6 +79,7 @@ final class WorkoutLiveActivityManager {
         nextWeight: Double?,
         nextReps: Int,
         isBodyweight: Bool,
+        amountSuffix: String? = nil,
         restEndDate: Date?,
         workoutName: String,
         totalExercises: Int,
@@ -97,7 +100,8 @@ final class WorkoutLiveActivityManager {
             workoutName: workoutName,
             totalExercises: totalExercises,
             completedExercises: completedExercises,
-            workoutStartTime: workoutStartTime
+            workoutStartTime: workoutStartTime,
+            amountSuffix: amountSuffix
         )
         
         let content = ActivityContent(state: updatedState, staleDate: nil)
@@ -117,6 +121,7 @@ final class WorkoutLiveActivityManager {
         nextWeight: Double?,
         nextReps: Int,
         isBodyweight: Bool,
+        amountSuffix: String? = nil,
         workoutName: String,
         totalExercises: Int,
         completedExercises: Int,
@@ -136,7 +141,8 @@ final class WorkoutLiveActivityManager {
             workoutName: workoutName,
             totalExercises: totalExercises,
             completedExercises: completedExercises,
-            workoutStartTime: workoutStartTime
+            workoutStartTime: workoutStartTime,
+            amountSuffix: amountSuffix
         )
         
         let content = ActivityContent(state: updatedState, staleDate: nil)

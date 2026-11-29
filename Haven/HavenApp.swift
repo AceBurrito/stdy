@@ -160,6 +160,9 @@ struct RootView: View {
                         // Routine system: migrate existing day-owned exercises to shared routines
                         PlanCommitter.migrateToRoutines(modelContext: modelContext)
 
+                        // Timed sets used to store seconds in `reps`; move them to durationSeconds
+                        SetMeasurementMigration.run(modelContext: modelContext)
+
                         #if DEBUG
                         PlanCommitter.validateTemplateCatalog()
                         #endif

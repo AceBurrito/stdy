@@ -17,7 +17,8 @@ class CustomExercise {
     var equipmentRaw: String = "Other"          // Equipment.rawValue
     var isBodyweight: Bool = false
     var isUnilateral: Bool = false
-    var isTimed: Bool = false
+    var isTimed: Bool = false                   // legacy; measurementRaw wins when set
+    var measurementRaw: String = ""             // MeasurementType.rawValue
     var defaultSets: Int = 3
     var defaultReps: Int = 10
     var createdDate: Date = Date()
@@ -31,7 +32,7 @@ class CustomExercise {
         equipment: Equipment,
         isBodyweight: Bool = false,
         isUnilateral: Bool = false,
-        isTimed: Bool = false,
+        measurement: MeasurementType = .reps,
         defaultSets: Int = 3,
         defaultReps: Int = 10
     ) {
@@ -42,7 +43,8 @@ class CustomExercise {
         self.equipmentRaw = equipment.rawValue
         self.isBodyweight = isBodyweight
         self.isUnilateral = isUnilateral
-        self.isTimed = isTimed
+        self.isTimed = measurement == .time
+        self.measurementRaw = measurement.rawValue
         self.defaultSets = defaultSets
         self.defaultReps = defaultReps
         self.createdDate = Date()
@@ -62,6 +64,10 @@ class CustomExercise {
         Equipment(rawValue: equipmentRaw) ?? .other
     }
     
+    var measurement: MeasurementType {
+        MeasurementType(rawValue: measurementRaw) ?? (isTimed ? .time : .reps)
+    }
+    
     /// Convert to ExerciseDefinition for use in pickers, workout logging, and PR tracking.
     /// The ID is prefixed with "custom-" so the system can distinguish custom from library exercises.
     func toDefinition() -> ExerciseDefinition {
@@ -73,7 +79,7 @@ class CustomExercise {
             equipment: equipment,
             isBodyweight: isBodyweight,
             isUnilateral: isUnilateral,
-            isTimed: isTimed,
+            measurement: measurement,
             defaultSets: defaultSets,
             defaultReps: defaultReps,
             weightIncrement: isBodyweight ? 0 : 5.0,

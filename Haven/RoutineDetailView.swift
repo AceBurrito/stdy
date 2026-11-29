@@ -294,6 +294,7 @@ struct RoutineDetailView: View {
 // MARK: - Routine Exercise Row
 
 struct RoutineExerciseRow: View {
+    @Environment(\.unitFormatter) private var unitFormatter
     let exercise: RoutineExercise
     let isFirst: Bool
     let isLast: Bool
@@ -336,7 +337,9 @@ struct RoutineExerciseRow: View {
                         .lineLimit(1)
 
                     HStack(spacing: 8) {
-                        Text("\(exercise.sets) sets × \(exercise.reps) reps")
+                        Text(ExerciseLibrary.measurement(forName: exercise.exerciseName) == .reps
+                             ? "\(exercise.sets) sets × \(exercise.reps) reps"
+                             : "\(exercise.sets) sets × \(ExerciseLibrary.targetText(exercise.reps, forName: exercise.exerciseName, unitFormatter: unitFormatter))")
                             .font(.system(size: 14))
                             .foregroundColor(.atlasAccent)
 

@@ -3,6 +3,7 @@ import SwiftData
 import Combine
 import UniformTypeIdentifiers
 import ActivityKit
+import AudioToolbox
 
 struct WorkoutLogView: View {
     @Environment(\.modelContext) private var modelContext
@@ -33,6 +34,9 @@ struct WorkoutLogView: View {
     
     // Rest timer state
     @State private var activeRestTimer: RestTimer? = nil
+    
+    // Timed-set countdown (planks, holds, carries)
+    @State private var activeSetTimer: SetTimer? = nil
     @State private var workoutStartTime: Date? = nil
     
     // Coaching message state
@@ -66,7 +70,7 @@ struct WorkoutLogView: View {
             return Int(Date().timeIntervalSince(startTime) / 60)
         }()
         let totalVolume: Double = exercises.reduce(0) { total, exercise in
-            total + exercise.sets.filter { $0.isCompleted }.reduce(0) { setTotal, set in
+            total + exercise.sets.filter { $0.isCompleted && $0.measurement == .reps }.reduce(0) { setTotal, set in
                 setTotal + (set.actualWeight ?? 0) * Double(set.actualReps)
             }
         }
@@ -153,8 +157,21 @@ struct WorkoutLogView: View {
                     }
                 }
                 
-                // Rest Timer Overlay (floating at bottom)
-                if let timer = activeRestTimer {
+                // Timed set countdown (floating at bottom, replaces rest timer while running)
+                if let setTimer = activeSetTimer {
+                    VStack {
+                        Spacer()
+                        SetTimerCard(
+                            timer: setTimer,
+                            onStop: { if !setTimer.stopEarly() { cancelSetTimer() } },
+                            onCancel: { cancelSetTimer() }
+                        )
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                } else if let timer = activeRestTimer {
+                    // Rest Timer Overlay (floating at bottom)
                     VStack {
                         Spacer()
                         RestTimerCard(
@@ -195,6 +212,7 @@ struct WorkoutLogView: View {
                                 globalNotes = ""
                                 workoutStartTime = nil
                                 activeRestTimer = nil
+                                cancelSetTimer()
                                 activeCoachingMessage = nil
                                 WorkoutDraftManager.clearDraft()
                                 SharedWorkoutStore.clear()
@@ -297,6 +315,7 @@ struct WorkoutLogView: View {
             nextWeight: nextSet?.actualWeight ?? lastCompleted?.actualWeight,
             nextReps: nextSet?.actualReps ?? lastCompleted?.actualReps ?? 0,
             isBodyweight: currentExercise?.isBodyweight ?? false,
+            amountSuffix: currentExercise.flatMap { amountSuffix(for: $0.measurement) },
             workoutName: workoutName,
             totalExercises: exercises.count,
             completedExercises: completedExerciseCount,
@@ -486,6 +505,9 @@ struct WorkoutLogView: View {
                         onSetCompleted: { exerciseName, setNumber in
                             handleSetCompleted(exerciseName: exerciseName, setNumber: setNumber)
                         },
+                        onStartTimer: { setIndex in
+                            startSetTimer(exerciseID: exercise.id, setIndex: setIndex)
+                        },
                         onSwap: {
                             exerciseToSwap = exercise
                         },
@@ -598,7 +620,8 @@ struct WorkoutLogView: View {
                 totalExercises: exercises.count,
                 nextWeight: firstSet?.actualWeight,
                 nextReps: firstSet?.actualReps ?? 0,
-                isBodyweight: startExercise?.isBodyweight ?? false
+                isBodyweight: startExercise?.isBodyweight ?? false,
+                amountSuffix: startExercise.flatMap { amountSuffix(for: $0.measurement) }
             )
         }
         
@@ -670,6 +693,7 @@ struct WorkoutLogView: View {
             nextWeight: displaySet.actualWeight,
             nextReps: displaySet.actualReps,
             isBodyweight: exercise.isBodyweight,
+            amountSuffix: amountSuffix(for: exercise.measurement),
             restEndDate: restEndDate,
             workoutName: workoutName,
             totalExercises: exercises.count,
@@ -698,7 +722,8 @@ struct WorkoutLogView: View {
                     },
                     isBodyweight: ex.isBodyweight,
                     isTimed: ex.isTimed,
-                    weightIncrement: ex.weightIncrement
+                    weightIncrement: ex.weightIncrement,
+                    amountSuffix: amountSuffix(for: ex.measurement)
                 )
             },
             currentExerciseIndex: exerciseIdx,
@@ -741,50 +766,73 @@ struct WorkoutLogView: View {
     // MARK: - Add Exercise from Library
     
     private func addExercise(_ definition: ExerciseDefinition) {
-        let lastWorkout = WorkoutHistoryService.getLastWorkout(
-            for: definition.name,
-            modelContext: modelContext
-        )
+        exercises.append(buildLoggingExercise(
+            name: definition.name,
+            definition: definition,
+            setCount: definition.defaultSets,
+            plannedAmount: definition.defaultReps
+        ))
+    }
+    
+    /// One exercise ready to log: history, last performance, progression hint,
+    /// and sets pre-filled from the last session. The measurement follows what
+    /// was logged last time (so a carry switched to distance stays on distance),
+    /// else the library default.
+    private func buildLoggingExercise(
+        name: String,
+        definition: ExerciseDefinition?,
+        setCount: Int,
+        plannedAmount: Int,
+        fallbackBodyweight: Bool = false
+    ) -> LoggingExercise {
+        let lastWorkout = WorkoutHistoryService.getLastWorkout(for: name, modelContext: modelContext)
+        let lastPerformance = lastWorkout.map { WorkoutHistoryService.formatLastPerformance($0, unitFormatter: unitFormatter) } ?? ""
+        let lastWeight = lastWorkout?.sets.sorted { $0.setNumber < $1.setNumber }.first?.weight
+        let defaultMeasurement = definition?.measurement ?? .reps
+        let measurement = lastWorkout?.loggedMeasurement ?? defaultMeasurement
+        let isBodyweight = definition?.isBodyweight ?? fallbackBodyweight
         
-        let lastPerformance = lastWorkout.map { WorkoutHistoryService.formatLastPerformance($0) } ?? ""
-        let hasHistory = lastWorkout != nil
-        let lastWeight = lastWorkout?.sets.first?.weight
+        // Timed and distance work starts from last session's amount (hold longer,
+        // carry further). Rep work keeps the planned reps, as before.
+        var amount = measurement == defaultMeasurement ? plannedAmount : LoggingExercise.defaultAmount(for: measurement)
+        if measurement != .reps,
+           let first = lastWorkout?.sets.sorted(by: { $0.setNumber < $1.setNumber }).first,
+           first.measurement == measurement {
+            amount = first.amount(unitFormatter: unitFormatter)
+        }
         
         var progressionSuggestion: String? = nil
-        if let lastWorkout = lastWorkout {
-            let history = WorkoutHistoryService.getExerciseHistory(
-                for: definition.name,
-                modelContext: modelContext,
-                limit: 5
-            )
+        if let lastWorkout {
+            let history = WorkoutHistoryService.getExerciseHistory(for: name, modelContext: modelContext, limit: 5)
             progressionSuggestion = WorkoutHistoryService.suggestProgression(
                 for: lastWorkout,
-                history: history
+                history: history,
+                unitFormatter: unitFormatter
             ).recommendation
         }
         
-        let sets = (0..<definition.defaultSets).map { _ in
+        let sets = (0..<max(setCount, 1)).map { _ in
             LoggingSet(
                 plannedWeight: lastWeight,
-                plannedReps: definition.defaultReps,
+                plannedReps: amount,
                 actualWeight: lastWeight,
-                actualReps: definition.defaultReps,
-                isBodyweight: definition.isBodyweight,
-                isTimed: definition.isTimed
+                actualReps: amount,
+                isBodyweight: isBodyweight,
+                measurement: measurement
             )
         }
         
-        exercises.append(LoggingExercise(
-            name: definition.name,
-            exerciseId: definition.id,
+        return LoggingExercise(
+            name: name,
+            exerciseId: definition?.id,
             sets: sets,
             lastPerformance: lastPerformance,
-            hasHistory: hasHistory,
+            hasHistory: lastWorkout != nil,
             progressionSuggestion: progressionSuggestion,
-            weightIncrement: definition.weightIncrement,
-            isBodyweight: definition.isBodyweight,
-            isTimed: definition.isTimed
-        ))
+            weightIncrement: definition?.weightIncrement ?? 5.0,
+            isBodyweight: isBodyweight,
+            measurement: measurement
+        )
     }
     
     // MARK: - Swap Exercise (Fix 5)
@@ -792,45 +840,21 @@ struct WorkoutLogView: View {
     private func swapExercise(_ exercise: LoggingExercise, with alternative: ExerciseAlternatives.Alternative) {
         guard let index = exercises.firstIndex(where: { $0.id == exercise.id }) else { return }
         
-        let lastWorkout = WorkoutHistoryService.getLastWorkout(
-            for: alternative.name,
-            modelContext: modelContext
-        )
-        let lastPerformance = lastWorkout.map { WorkoutHistoryService.formatLastPerformance($0) } ?? ""
-        let hasHistory = lastWorkout != nil
-        let lastWeight = lastWorkout?.sets.first?.weight
-        
-        // Preserve set count from current exercise, but update metadata
+        // Preserve set count from current exercise; completed sets stay as logged
         let setCount = exercises[index].sets.count
         let completedSets = exercises[index].sets.filter { $0.isCompleted }
         
-        let newSets = (0..<setCount).map { i -> LoggingSet in
-            // Keep already-completed sets as-is
-            if i < completedSets.count {
-                return completedSets[i]
-            }
-            // New sets get the alternative's defaults
-            return LoggingSet(
-                plannedWeight: lastWeight,
-                plannedReps: alternative.defaultReps,
-                actualWeight: lastWeight,
-                actualReps: alternative.defaultReps,
-                isBodyweight: alternative.isBodyweight,
-                isTimed: alternative.isTimed
-            )
-        }
-        
-        exercises[index] = LoggingExercise(
+        var swapped = buildLoggingExercise(
             name: alternative.name,
-            exerciseId: alternative.id,
-            sets: newSets,
-            lastPerformance: lastPerformance,
-            hasHistory: hasHistory,
-            progressionSuggestion: nil,
-            weightIncrement: alternative.weightIncrement,
-            isBodyweight: alternative.isBodyweight,
-            isTimed: alternative.isTimed
+            definition: alternative.definition,
+            setCount: setCount,
+            plannedAmount: alternative.defaultReps
         )
+        swapped.progressionSuggestion = nil
+        for (i, done) in completedSets.enumerated() where i < swapped.sets.count {
+            swapped.sets[i] = done
+        }
+        exercises[index] = swapped
         
         exerciseToSwap = nil
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -858,54 +882,12 @@ struct WorkoutLogView: View {
         exercises = workout.exercises
             .sorted { $0.orderIndex < $1.orderIndex }
             .map { planned -> LoggingExercise in
-                let lastWorkout = WorkoutHistoryService.getLastWorkout(
-                    for: planned.name,
-                    modelContext: modelContext
-                )
-                
-                let lastPerformance = lastWorkout.map { WorkoutHistoryService.formatLastPerformance($0) } ?? ""
-                let hasHistory = lastWorkout != nil
-                let lastWeight = lastWorkout?.sets.first?.weight
-                
-                var progressionSuggestion: String? = nil
-                if let lastWorkout = lastWorkout {
-                    let history = WorkoutHistoryService.getExerciseHistory(
-                        for: planned.name,
-                        modelContext: modelContext,
-                        limit: 5
-                    )
-                    progressionSuggestion = WorkoutHistoryService.suggestProgression(
-                        for: lastWorkout,
-                        history: history
-                    ).recommendation
-                }
-                
-                let definition = ExerciseLibrary.find(name: planned.name)
-                let increment = definition?.weightIncrement ?? 5.0
-                let isBodyweight = definition?.isBodyweight ?? planned.isBodyweight
-                let isTimed = definition?.isTimed ?? false
-                
-                let sets = (0..<planned.targetSets).map { _ in
-                    LoggingSet(
-                        plannedWeight: lastWeight,
-                        plannedReps: planned.targetRepsForLogging,
-                        actualWeight: lastWeight,
-                        actualReps: planned.targetRepsForLogging,
-                        isBodyweight: isBodyweight,
-                        isTimed: isTimed
-                    )
-                }
-                
-                return LoggingExercise(
+                buildLoggingExercise(
                     name: planned.name,
-                    exerciseId: definition?.id,
-                    sets: sets,
-                    lastPerformance: lastPerformance,
-                    hasHistory: hasHistory,
-                    progressionSuggestion: progressionSuggestion,
-                    weightIncrement: increment,
-                    isBodyweight: isBodyweight,
-                    isTimed: isTimed
+                    definition: ExerciseLibrary.findIncludingCustom(name: planned.name, modelContext: modelContext),
+                    setCount: planned.targetSets,
+                    plannedAmount: planned.targetRepsForLogging,
+                    fallbackBodyweight: planned.isBodyweight
                 )
             }
     }
@@ -935,12 +917,27 @@ struct WorkoutLogView: View {
             exercise.workoutSession = session
             
             for (setIndex, loggingSet) in completedSets.enumerated() {
-                let set = WorkoutSet(
-                    setNumber: setIndex + 1,
-                    weight: loggingSet.isBodyweight ? nil : loggingSet.actualWeight,
-                    reps: loggingSet.actualReps,
-                    isBodyweight: loggingSet.isBodyweight
-                )
+                let weight = loggingSet.isBodyweight ? nil : loggingSet.actualWeight
+                let set: WorkoutSet
+                switch loggingSet.measurement {
+                case .reps:
+                    set = WorkoutSet(
+                        setNumber: setIndex + 1,
+                        weight: weight,
+                        reps: loggingSet.actualReps,
+                        isBodyweight: loggingSet.isBodyweight
+                    )
+                case .time, .distance:
+                    // Amount is seconds, or yards/meters in the display unit
+                    set = WorkoutSet(
+                        setNumber: setIndex + 1,
+                        weight: weight,
+                        isBodyweight: loggingSet.isBodyweight,
+                        measurement: loggingSet.measurement,
+                        amount: loggingSet.actualReps,
+                        distanceMeters: unitFormatter.metersFromShortDistance(loggingSet.actualReps)
+                    )
+                }
                 set.rpe = loggingSet.rpe
                 set.exercise = exercise
                 exercise.sets.append(set)
@@ -1006,6 +1003,56 @@ struct WorkoutLogView: View {
         }
     }
     
+    // MARK: - Timed Sets
+    
+    private func startSetTimer(exerciseID: UUID, setIndex: Int) {
+        guard let exIndex = exercises.firstIndex(where: { $0.id == exerciseID }),
+              setIndex < exercises[exIndex].sets.count else { return }
+        let exercise = exercises[exIndex]
+        let target = max(exercise.sets[setIndex].actualReps, 1)
+        
+        hideKeyboard()
+        activeSetTimer?.cancel()
+        activeRestTimer = nil
+        
+        let timer = SetTimer(
+            exerciseID: exerciseID,
+            exerciseName: exercise.name,
+            setIndex: setIndex,
+            targetSeconds: target
+        )
+        timer.onFinish = { seconds in
+            completeTimedSet(exerciseID: exerciseID, setIndex: setIndex, seconds: seconds)
+        }
+        withAnimation(.spring()) { activeSetTimer = timer }
+    }
+    
+    /// Logs a timed set with the seconds actually held, then runs the normal
+    /// set-completed flow (rest timer, Live Activity, draft).
+    private func completeTimedSet(exerciseID: UUID, setIndex: Int, seconds: Int) {
+        withAnimation(.spring()) { activeSetTimer = nil }
+        guard let exIndex = exercises.firstIndex(where: { $0.id == exerciseID }),
+              setIndex < exercises[exIndex].sets.count,
+              !exercises[exIndex].sets[setIndex].isCompleted else { return }
+        exercises[exIndex].sets[setIndex].actualReps = seconds
+        exercises[exIndex].sets[setIndex].isCompleted = true
+        handleSetCompleted(exerciseName: exercises[exIndex].name, setNumber: setIndex)
+    }
+    
+    private func cancelSetTimer() {
+        activeSetTimer?.cancel()
+        withAnimation(.spring()) { activeSetTimer = nil }
+    }
+    
+    /// Unit shown after the amount on the lock screen. nil for reps.
+    private func amountSuffix(for measurement: MeasurementType) -> String? {
+        switch measurement {
+        case .reps: return nil
+        case .time: return "s"
+        case .distance: return " \(unitFormatter.shortDistanceUnit)"
+        }
+    }
+    
     // MARK: - Helpers
     
     private func dayName(for dayOfWeek: Int) -> String {
@@ -1029,10 +1076,24 @@ struct LoggingExercise: Identifiable {
     var progressionSuggestion: String?
     var weightIncrement: Double = 5.0
     var isBodyweight: Bool = false
-    var isTimed: Bool = false
+    /// Reps, time, or distance. Sets carry their own copy; they match unless
+    /// the measurement was switched mid-exercise (only allowed before any set is logged).
+    var measurement: MeasurementType = .reps
     
+    var isTimed: Bool { measurement == .time }
+    
+    /// Weight × reps for completed rep sets. Timed and distance sets add no tonnage.
     var completedVolume: Double {
-        sets.filter { $0.isCompleted }.reduce(0) { $0 + ($1.actualWeight ?? 0) * Double($1.actualReps) }
+        sets.filter { $0.isCompleted && $0.measurement == .reps }.reduce(0) { $0 + ($1.actualWeight ?? 0) * Double($1.actualReps) }
+    }
+    
+    /// Starting amount when switching an exercise to a measurement.
+    static func defaultAmount(for measurement: MeasurementType) -> Int {
+        switch measurement {
+        case .reps: return 10
+        case .time: return 30
+        case .distance: return 20
+        }
     }
     
     var hasCompletedSets: Bool {
@@ -1043,13 +1104,16 @@ struct LoggingExercise: Identifiable {
 struct LoggingSet: Identifiable {
     let id = UUID()
     var plannedWeight: Double?
+    /// The amount: reps, seconds (timed), or yards/meters in the display unit (distance).
     var plannedReps: Int
     var actualWeight: Double?
     var actualReps: Int
     var isBodyweight: Bool
-    var isTimed: Bool = false
+    var measurement: MeasurementType = .reps
     var isCompleted: Bool = false
     var rpe: Int? = nil
+    
+    var isTimed: Bool { measurement == .time }
 }
 
 struct WorkoutStats {
@@ -1068,6 +1132,8 @@ struct ExerciseLoggingCard: View {
     @Binding var exercise: LoggingExercise
     let modelContext: ModelContext
     let onSetCompleted: (String, Int) -> Void
+    /// Start the countdown for a timed set (set index).
+    var onStartTimer: ((Int) -> Void)? = nil
     var onSwap: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     @Environment(\.unitFormatter) private var unitFormatter
@@ -1099,6 +1165,8 @@ struct ExerciseLoggingCard: View {
                         .foregroundColor(.atlasTextMuted)
                 }
                 
+                measurementMenu
+                
                 if hasAlternatives {
                     iconButton("arrow.triangle.2.circlepath") { onSwap?() }
                 }
@@ -1125,7 +1193,7 @@ struct ExerciseLoggingCard: View {
             }
             
             if !exercise.hasHistory {
-                Text("First time logging this. Start light and find your working weight.")
+                Text(firstTimeHint)
                     .font(SteadyType.caption)
                     .foregroundColor(.atlasTextMuted)
             }
@@ -1137,9 +1205,12 @@ struct ExerciseLoggingCard: View {
                         setNumber: index,
                         weightIncrement: exercise.weightIncrement,
                         isBodyweight: exercise.isBodyweight,
-                        isTimed: exercise.isTimed,
+                        measurement: exercise.sets[index].measurement,
                         onCompleted: {
                             onSetCompleted(exercise.name, index)
+                        },
+                        onStartTimer: {
+                            onStartTimer?(index)
                         }
                     )
                     .onChange(of: exercise.sets[index].actualWeight) { oldValue, newValue in
@@ -1190,6 +1261,14 @@ struct ExerciseLoggingCard: View {
             Text(exercise.hasCompletedSets
                  ? "You have logged sets for \(exercise.name). Removing it will discard that data."
                  : "Remove \(exercise.name) from this workout?")
+        }
+    }
+    
+    private var firstTimeHint: String {
+        switch exercise.measurement {
+        case .reps: return "First time logging this. Start light and find your working weight."
+        case .time: return "First time logging this. Hold with clean form and stop when it breaks down."
+        case .distance: return "First time logging this. Pick a load you can move the whole way without stopping."
         }
     }
     
@@ -1259,12 +1338,57 @@ struct ExerciseLoggingCard: View {
         let lastSet = exercise.sets.last
         exercise.sets.append(LoggingSet(
             plannedWeight: lastSet?.plannedWeight,
-            plannedReps: lastSet?.plannedReps ?? 10,
+            plannedReps: lastSet?.plannedReps ?? LoggingExercise.defaultAmount(for: exercise.measurement),
             actualWeight: lastSet?.actualWeight,
-            actualReps: lastSet?.actualReps ?? 10,
+            actualReps: lastSet?.actualReps ?? LoggingExercise.defaultAmount(for: exercise.measurement),
             isBodyweight: exercise.isBodyweight,
-            isTimed: exercise.isTimed
+            measurement: exercise.measurement
         ))
+    }
+    
+    // MARK: - Measurement (Reps / Time / Distance)
+    
+    /// Switch what this exercise tracks. Locked once a set is logged so one
+    /// session never mixes measurements.
+    private var measurementMenu: some View {
+        Menu {
+            Section("Track by") {
+                ForEach(MeasurementType.allCases) { type in
+                    Button {
+                        switchMeasurement(to: type)
+                    } label: {
+                        if type == exercise.measurement {
+                            Label(type.title, systemImage: "checkmark")
+                        } else {
+                            Text(type.title)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: exercise.measurement.icon)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(exercise.hasCompletedSets ? .steadyTextFaint : .atlasTextMuted)
+                .frame(width: 30, height: 30)
+                .background(Color.steadyRaised)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .disabled(exercise.hasCompletedSets)
+    }
+    
+    private func switchMeasurement(to type: MeasurementType) {
+        guard type != exercise.measurement, !exercise.hasCompletedSets else { return }
+        let definition = ExerciseLibrary.findIncludingCustom(name: exercise.name, modelContext: modelContext)
+        let amount = definition?.measurement == type
+            ? (definition?.defaultReps ?? LoggingExercise.defaultAmount(for: type))
+            : LoggingExercise.defaultAmount(for: type)
+        exercise.measurement = type
+        for i in exercise.sets.indices {
+            exercise.sets[i].measurement = type
+            exercise.sets[i].plannedReps = amount
+            exercise.sets[i].actualReps = amount
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }
 
@@ -1386,10 +1510,25 @@ struct SetLoggingRow: View {
     let setNumber: Int
     let weightIncrement: Double   // always in lbs (from ExerciseDefinition)
     let isBodyweight: Bool
-    let isTimed: Bool
+    let measurement: MeasurementType
     let onCompleted: () -> Void
+    /// Timed sets only: start the countdown.
+    var onStartTimer: (() -> Void)? = nil
     
     @State private var showRPESelector = false
+    
+    private var isTimed: Bool { measurement == .time }
+    
+    /// Weighted timed sets (carries) drop the amount steppers to fit the start button.
+    private var showAmountSteppers: Bool { !(isTimed && !isBodyweight) }
+    
+    private var amountUnitLabel: String? {
+        switch measurement {
+        case .reps: return nil
+        case .time: return "s"
+        case .distance: return unitFormatter.shortDistanceUnit
+        }
+    }
     
     var body: some View {
         VStack(spacing: 0) {
@@ -1406,6 +1545,22 @@ struct SetLoggingRow: View {
                 }
                 
                 Spacer()
+                
+                if isTimed && !set.isCompleted {
+                    Button(action: { onStartTimer?() }) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.atlasPrimary)
+                            .frame(width: 30, height: 30)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(Color.atlasPrimary.opacity(0.7), lineWidth: 1.5)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Start \(set.actualReps) second timer")
+                }
                 
                 Button(action: toggleCompletion) {
                     ZStack {
@@ -1506,25 +1661,31 @@ struct SetLoggingRow: View {
                     let lbsIncrement = unitFormatter.weightIncrementInLbs
                     set.actualWeight = (set.actualWeight ?? 0) + lbsIncrement
                 })
-            } else {
+            } else if measurement == .reps {
                 Text("BW")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.atlasTextMuted)
                     .frame(width: 30)
             }
             
-            Text("×")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.steadyTextFaint)
+            if !isBodyweight || measurement == .reps {
+                Text("×")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.steadyTextFaint)
+            }
             
-            stepperButton(label: "−1", action: {
-                set.actualReps = max(0, set.actualReps - 1)
-            })
+            let step = measurement.amountStep
+            
+            if showAmountSteppers {
+                stepperButton(label: "−\(step)", action: {
+                    set.actualReps = max(0, set.actualReps - step)
+                })
+            }
             
             TextField("0", value: $set.actualReps, format: .number)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
-                .frame(width: 36)
+                .frame(width: measurement == .reps ? 36 : 44)
                 .padding(.vertical, 8)
                 .background(Color.steadyRaised)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -1532,9 +1693,17 @@ struct SetLoggingRow: View {
                 .foregroundColor(.atlasText)
                 .font(SteadyType.metric(15, weight: .medium))
             
-            stepperButton(label: "+1", action: {
-                set.actualReps += 1
-            })
+            if let unit = amountUnitLabel {
+                Text(unit)
+                    .font(SteadyType.caption)
+                    .foregroundColor(.atlasTextMuted)
+            }
+            
+            if showAmountSteppers {
+                stepperButton(label: "+\(step)", action: {
+                    set.actualReps += step
+                })
+            }
         }
     }
     
@@ -1554,23 +1723,38 @@ struct SetLoggingRow: View {
                 Text(unitFormatter.weightUnit)
                     .font(SteadyType.caption)
                     .foregroundColor(.atlasTextMuted)
-            } else {
+            } else if measurement == .reps {
                 Text("BW")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.atlasTextMuted)
             }
             
-            Text("×")
-                .font(.system(size: 14))
-                .foregroundColor(.steadyTextFaint)
+            if !isBodyweight || measurement == .reps {
+                Text("×")
+                    .font(.system(size: 14))
+                    .foregroundColor(.steadyTextFaint)
+            }
             
-            Text("\(set.actualReps)")
-                .font(SteadyType.metric(16))
-                .foregroundColor(.atlasText)
-            
-            Text(isTimed ? "sec" : "reps")
-                .font(SteadyType.caption)
-                .foregroundColor(.atlasTextMuted)
+            switch measurement {
+            case .reps:
+                Text("\(set.actualReps)")
+                    .font(SteadyType.metric(16))
+                    .foregroundColor(.atlasText)
+                Text("reps")
+                    .font(SteadyType.caption)
+                    .foregroundColor(.atlasTextMuted)
+            case .time:
+                Text(SetFormat.duration(set.actualReps))
+                    .font(SteadyType.metric(16))
+                    .foregroundColor(.atlasText)
+            case .distance:
+                Text("\(set.actualReps)")
+                    .font(SteadyType.metric(16))
+                    .foregroundColor(.atlasText)
+                Text(unitFormatter.shortDistanceUnit)
+                    .font(SteadyType.caption)
+                    .foregroundColor(.atlasTextMuted)
+            }
         }
     }
     
@@ -1778,6 +1962,12 @@ struct ExercisePickerView: View {
                                                 Text("•")
                                                     .font(.system(size: 10))
                                                 Text("Unilateral")
+                                                    .font(.system(size: 12))
+                                            }
+                                            if exercise.measurement != .reps {
+                                                Text("•")
+                                                    .font(.system(size: 10))
+                                                Text(exercise.measurement == .time ? "Timed" : "Distance")
                                                     .font(.system(size: 12))
                                             }
                                         }
@@ -2149,6 +2339,237 @@ struct RestTimerCard: View {
     
     private func timeString(_ seconds: Int) -> String {
         String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// MARK: - Set Timer (timed sets)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//
+// Tap play on a timed set: 3 seconds to get into position, then a countdown
+// from the set's target. At zero the set logs itself with the target time, so
+// nothing needs touching mid-plank. Stop early logs the seconds actually held.
+// Date-based, so backgrounding the app doesn't lose time; a local notification
+// fires at zero if the app isn't in front.
+
+final class SetTimer: ObservableObject {
+    enum Phase { case getReady, holding, done }
+    
+    static let leadInSeconds = 3
+    
+    let exerciseID: UUID
+    let exerciseName: String
+    let setIndex: Int
+    let targetSeconds: Int
+    let holdStart: Date
+    let holdEnd: Date
+    
+    /// Called once with the seconds held.
+    var onFinish: ((Int) -> Void)?
+    
+    @Published private(set) var now = Date()
+    
+    private var ticker: Timer?
+    private var isFinished = false
+    private var lastCueSecond: Int?
+    private let notificationID = "set-timer-\(UUID().uuidString)"
+    private let backgroundManager = BackgroundTimerManager.shared
+    
+    init(exerciseID: UUID, exerciseName: String, setIndex: Int, targetSeconds: Int) {
+        self.exerciseID = exerciseID
+        self.exerciseName = exerciseName
+        self.setIndex = setIndex
+        self.targetSeconds = targetSeconds
+        let start = Date().addingTimeInterval(TimeInterval(Self.leadInSeconds))
+        self.holdStart = start
+        self.holdEnd = start.addingTimeInterval(TimeInterval(targetSeconds))
+        
+        backgroundManager.preventScreenSleep()
+        scheduleNotification()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
+    }
+    
+    var phase: Phase {
+        if isFinished || now >= holdEnd { return .done }
+        return now < holdStart ? .getReady : .holding
+    }
+    
+    /// 3, 2, 1 before the hold starts.
+    var leadInRemaining: Int { max(Int(ceil(holdStart.timeIntervalSince(now))), 0) }
+    
+    /// Seconds left in the hold, counting down.
+    var remaining: Int { max(Int(ceil(holdEnd.timeIntervalSince(now))), 0) }
+    
+    /// Whole seconds held so far.
+    var elapsed: Int { max(Int(now.timeIntervalSince(holdStart)), 0) }
+    
+    var progress: Double {
+        guard phase != .getReady, targetSeconds > 0 else { return 0 }
+        return min(now.timeIntervalSince(holdStart) / Double(targetSeconds), 1)
+    }
+    
+    private func tick() {
+        now = Date()
+        guard !isFinished else { return }
+        
+        if now >= holdEnd {
+            finish(seconds: targetSeconds)
+            return
+        }
+        
+        // Haptic cues: each lead-in second, the start of the hold, and the last 3 seconds
+        var cue: Int? = nil
+        if phase == .getReady {
+            cue = 100 + leadInRemaining
+        } else if remaining <= 3 || elapsed == 0 {
+            cue = remaining
+        }
+        if let cue, cue != lastCueSecond {
+            lastCueSecond = cue
+            let style: UIImpactFeedbackGenerator.FeedbackStyle = (phase == .holding && elapsed == 0) ? .heavy : .light
+            UIImpactFeedbackGenerator(style: style).impactOccurred()
+        }
+    }
+    
+    /// Stop now and log what was held. Returns false (and cancels) when
+    /// stopped during the lead-in, since nothing was held yet.
+    @discardableResult
+    func stopEarly() -> Bool {
+        guard !isFinished else { return false }
+        now = Date()
+        if phase == .getReady || elapsed < 1 {
+            cancel()
+            onFinish = nil
+            return false
+        }
+        finish(seconds: min(elapsed, targetSeconds))
+        return true
+    }
+    
+    func cancel() {
+        guard !isFinished else { return }
+        isFinished = true
+        teardown()
+    }
+    
+    private func finish(seconds: Int) {
+        isFinished = true
+        teardown()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if UIApplication.shared.applicationState == .active {
+            AudioServicesPlaySystemSound(1007)
+        }
+        let handler = onFinish
+        onFinish = nil
+        handler?(seconds)
+    }
+    
+    private func teardown() {
+        ticker?.invalidate()
+        ticker = nil
+        backgroundManager.allowScreenSleep()
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID])
+    }
+    
+    private func scheduleNotification() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            if settings.authorizationStatus == .notDetermined {
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            }
+        }
+        let content = UNMutableNotificationContent()
+        content.title = "Time"
+        content.body = "\(exerciseName), set \(setIndex + 1): \(SetFormat.duration(targetSeconds)) done."
+        content.sound = .default
+        let interval = max(holdEnd.timeIntervalSinceNow, 1)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notificationID, content: content, trigger: trigger))
+    }
+    
+    deinit {
+        ticker?.invalidate()
+    }
+}
+
+// MARK: - Set Timer Card
+
+struct SetTimerCard: View {
+    @ObservedObject var timer: SetTimer
+    let onStop: () -> Void
+    let onCancel: () -> Void
+    
+    private var bigText: String {
+        switch timer.phase {
+        case .getReady: return "\(max(timer.leadInRemaining, 1))"
+        case .holding, .done: return String(format: "%d:%02d", timer.remaining / 60, timer.remaining % 60)
+        }
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(timer.phase == .getReady ? "Get set" : "Hold")
+                    .steadyLabel(timer.phase == .getReady ? .atlasTextMuted : .atlasPrimary)
+                Spacer()
+                Button(action: onCancel) {
+                    Text("Cancel")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.atlasTextMuted)
+                }
+                .buttonStyle(.plain)
+            }
+            
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(bigText)
+                        .font(SteadyType.metric(40))
+                        .foregroundColor(timer.phase == .getReady ? .atlasTextMuted : .atlasText)
+                        .contentTransition(.numericText())
+                    Text("\(timer.exerciseName), set \(timer.setIndex + 1) · target \(SetFormat.duration(timer.targetSeconds))")
+                        .font(SteadyType.caption)
+                        .foregroundColor(.atlasTextMuted)
+                        .lineLimit(1)
+                }
+                
+                Spacer()
+                
+                Button(action: onStop) {
+                    Text(timer.phase == .getReady ? "Stop" : "Stop · \(SetFormat.duration(timer.elapsed))")
+                        .font(SteadyType.metric(13))
+                        .foregroundColor(.atlasText)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(Color.atlasCardDark)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.steadyHairline, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+            
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Color.atlasCardDark)
+                    Rectangle()
+                        .fill(Color.atlasPrimary)
+                        .frame(width: geo.size.width * timer.progress)
+                        .animation(.linear(duration: 0.2), value: timer.progress)
+                }
+            }
+            .frame(height: 3)
+            .clipShape(RoundedRectangle(cornerRadius: 1.5))
+        }
+        .padding(14)
+        .background(Color.steadyRaised)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.atlasPrimary.opacity(timer.phase == .holding ? 0.6 : 0.25), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
     }
 }
 

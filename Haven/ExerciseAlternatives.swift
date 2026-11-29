@@ -12,7 +12,7 @@ struct ExerciseAlternatives {
         let reason: String
         let equipment: String
         let isBodyweight: Bool
-        let isTimed: Bool
+        let measurement: MeasurementType
         let defaultSets: Int
         let defaultReps: Int
         let weightIncrement: Double
@@ -54,7 +54,7 @@ struct ExerciseAlternatives {
                 reason: reasonText(from: current, to: def),
                 equipment: def.equipment.rawValue,
                 isBodyweight: def.isBodyweight,
-                isTimed: def.isTimed,
+                measurement: def.measurement,
                 defaultSets: def.defaultSets,
                 defaultReps: def.defaultReps,
                 weightIncrement: def.weightIncrement,

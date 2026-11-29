@@ -89,8 +89,14 @@ class WorkoutHistoryService {
     
     static func suggestProgression(
         for exercise: Exercise,
-        history: [Exercise]
+        history: [Exercise],
+        unitFormatter: UnitFormatter = UnitFormatter(system: .imperial)
     ) -> ProgressionSuggestion {
+        
+        // Timed and distance work progresses by holding longer or going further
+        if exercise.loggedMeasurement != .reps, !exercise.sets.isEmpty {
+            return suggestHoldOrDistanceProgression(for: exercise, unitFormatter: unitFormatter)
+        }
         
         // No history at all — first time
         guard !exercise.sets.isEmpty else {
@@ -196,6 +202,63 @@ class WorkoutHistoryService {
             suggestedWeight: max(reducedWeight, 0),
             suggestedReps: targetReps,
             type: .reduceWeight
+        )
+    }
+    
+    // MARK: - Timed / Distance Progression
+    
+    /// Hit the amount on every set → go longer or further (or heavier, for loaded
+    /// carries and sleds). Missed it → match it on every set first.
+    private static func suggestHoldOrDistanceProgression(
+        for exercise: Exercise,
+        unitFormatter: UnitFormatter
+    ) -> ProgressionSuggestion {
+        let measurement = exercise.loggedMeasurement
+        let sets = exercise.sets.sorted { $0.setNumber < $1.setNumber }.filter { $0.measurement == measurement }
+        let amounts = sets.map { $0.amount(unitFormatter: unitFormatter) }
+        guard let target = amounts.first, target > 0 else {
+            return ProgressionSuggestion(recommendation: "Log a full set to set your baseline", suggestedWeight: nil, suggestedReps: nil, type: .firstTime)
+        }
+        
+        let fmt = { (value: Int) in SetFormat.amount(value, measurement: measurement, unitFormatter: unitFormatter) }
+        let allHit = amounts.allSatisfy { $0 >= target }
+        let weight = sets.compactMap { $0.hasLoad ? $0.weight : nil }.max()
+        let definition = ExerciseLibrary.find(name: exercise.name)
+        let increment = max(definition?.weightIncrement ?? 5, 5)
+        
+        // Holds grow ~10% (min 5s); distances by 5 yd/m
+        let nextAmount: Int = {
+            switch measurement {
+            case .time: return target + max(5, Int((Double(target) * 0.1 / 5).rounded()) * 5)
+            default: return target + 5
+            }
+        }()
+        let verb = measurement == .time ? "Held" : "Covered"
+        
+        if allHit {
+            if let weight, measurement == .distance || target >= 60 {
+                let heavier = weight + increment
+                return ProgressionSuggestion(
+                    recommendation: "\(verb) \(fmt(target)) at \(unitFormatter.displayWeightInt(weight)) on every set. Go to \(unitFormatter.displayWeightInt(heavier))",
+                    suggestedWeight: heavier,
+                    suggestedReps: target,
+                    type: .increaseWeight
+                )
+            }
+            return ProgressionSuggestion(
+                recommendation: "\(verb) \(fmt(target)) on every set. Go for \(fmt(nextAmount))",
+                suggestedWeight: weight,
+                suggestedReps: nextAmount,
+                type: .increaseWeight
+            )
+        }
+        
+        let list = amounts.map(fmt).joined(separator: ", ")
+        return ProgressionSuggestion(
+            recommendation: "\(verb) \(list). Match \(fmt(target)) on every set first",
+            suggestedWeight: weight,
+            suggestedReps: target,
+            type: .holdWeight
         )
     }
     
@@ -308,6 +371,8 @@ class WorkoutHistoryService {
         let currentMaxWeight = exercise.sets.compactMap { $0.weight }.max() ?? 0
         let currentMaxReps = exercise.sets.map { $0.reps }.max() ?? 0
         let currentVolume = volume(of: exercise)
+        let currentMaxDuration = exercise.sets.filter { $0.measurement == .time }.map { $0.durationSeconds }.max() ?? 0
+        let currentMaxDistance = exercise.sets.filter { $0.measurement == .distance }.map { $0.distanceMeters }.max() ?? 0
         
         // Best set: weight × reps (e1RM proxy)
         let currentBestSet = exercise.sets.map { set -> Double in
@@ -320,9 +385,19 @@ class WorkoutHistoryService {
         var bestReps: Int = 0
         var bestVolume: Double = 0
         var bestSet: Double = 0
+        var bestDuration: Int = 0
+        var bestDistance: Double = 0
+        var hasPastDuration = false
+        var hasPastDistance = false
         
         for past in history {
             guard past.workoutSession?.date != session.date else { continue }
+            let pastTimed = past.sets.filter { $0.measurement == .time }
+            let pastDistance = past.sets.filter { $0.measurement == .distance }
+            hasPastDuration = hasPastDuration || !pastTimed.isEmpty
+            hasPastDistance = hasPastDistance || !pastDistance.isEmpty
+            bestDuration = max(bestDuration, pastTimed.map { $0.durationSeconds }.max() ?? 0)
+            bestDistance = max(bestDistance, pastDistance.map { $0.distanceMeters }.max() ?? 0)
             bestWeight = max(bestWeight, past.sets.compactMap { $0.weight }.max() ?? 0)
             bestReps = max(bestReps, past.sets.map { $0.reps }.max() ?? 0)
             bestVolume = max(bestVolume, volume(of: past))
@@ -369,6 +444,32 @@ class WorkoutHistoryService {
             newPRs.append(pr)
         }
         
+        // Longest hold (timed sets). The first session is a baseline, not a PR.
+        if currentMaxDuration > 0 && hasPastDuration && currentMaxDuration > bestDuration {
+            let pr = PersonalRecord(
+                exerciseName: exercise.name,
+                recordType: "duration",
+                value: Double(currentMaxDuration),
+                date: session.date
+            )
+            pr.workoutSessionId = session.id
+            pr.previousRecord = Double(bestDuration)
+            newPRs.append(pr)
+        }
+        
+        // Longest distance (carries, sleds), stored in meters
+        if currentMaxDistance > 0 && hasPastDistance && currentMaxDistance > bestDistance + 0.01 {
+            let pr = PersonalRecord(
+                exerciseName: exercise.name,
+                recordType: "distance",
+                value: currentMaxDistance,
+                date: session.date
+            )
+            pr.workoutSessionId = session.id
+            pr.previousRecord = bestDistance
+            newPRs.append(pr)
+        }
+        
         // Save PRs
         for pr in newPRs {
             modelContext.insert(pr)
@@ -389,6 +490,8 @@ class WorkoutHistoryService {
         var maxVolume: Double = 0, maxVolumeDate: Date?
         var maxReps: Int = 0, maxRepsDate: Date?
         var maxBestSet: Double = 0, maxBestSetDate: Date?
+        var maxDuration: Int = 0, maxDurationDate: Date?
+        var maxDistance: Double = 0, maxDistanceDate: Date?
         
         for exercise in history {
             let date = exercise.workoutSession?.date
@@ -401,6 +504,10 @@ class WorkoutHistoryService {
             if v > maxVolume { maxVolume = v; maxVolumeDate = date }
             if r > maxReps { maxReps = r; maxRepsDate = date }
             if bs > maxBestSet { maxBestSet = bs; maxBestSetDate = date }
+            let d = exercise.sets.filter { $0.measurement == .time }.map { $0.durationSeconds }.max() ?? 0
+            let m = exercise.sets.filter { $0.measurement == .distance }.map { $0.distanceMeters }.max() ?? 0
+            if d > maxDuration { maxDuration = d; maxDurationDate = date }
+            if m > maxDistance { maxDistance = m; maxDistanceDate = date }
         }
         
         return ExercisePRs(
@@ -411,7 +518,11 @@ class WorkoutHistoryService {
             maxReps: maxReps > 0 ? maxReps : nil,
             maxRepsDate: maxRepsDate,
             maxBestSet: maxBestSet > 0 ? maxBestSet : nil,
-            maxBestSetDate: maxBestSetDate
+            maxBestSetDate: maxBestSetDate,
+            maxDuration: maxDuration > 0 ? maxDuration : nil,
+            maxDurationDate: maxDurationDate,
+            maxDistanceMeters: maxDistance > 0 ? maxDistance : nil,
+            maxDistanceDate: maxDistanceDate
         )
     }
     
@@ -448,18 +559,11 @@ class WorkoutHistoryService {
         return reps.map(String.init).joined(separator: ", ")
     }
     
-    /// Format last performance for inline display: "185×10, 185×10, 185×8"
-    static func formatLastPerformance(_ exercise: Exercise) -> String {
+    /// Format last performance for inline display: "185×10, 185×10, 185×8",
+    /// "45s, 45s, 40s", "70×40 yd". Weights in the display unit.
+    static func formatLastPerformance(_ exercise: Exercise, unitFormatter: UnitFormatter = UnitFormatter(system: .imperial)) -> String {
         let sets = exercise.sets.sorted { $0.setNumber < $1.setNumber }
-        return sets.map { set in
-            if set.isBodyweight {
-                return "BW×\(set.reps)"
-            } else if let weight = set.weight {
-                return "\(Int(weight))×\(set.reps)"
-            } else {
-                return "\(set.reps) reps"
-            }
-        }.joined(separator: ", ")
+        return sets.map { $0.summary(unitFormatter: unitFormatter) }.joined(separator: ", ")
     }
 }
 
@@ -498,6 +602,10 @@ struct ExercisePRs {
     let maxRepsDate: Date?
     let maxBestSet: Double?
     let maxBestSetDate: Date?
+    let maxDuration: Int?
+    let maxDurationDate: Date?
+    let maxDistanceMeters: Double?
+    let maxDistanceDate: Date?
 }
 
 // MARK: - Double Rounding Helper

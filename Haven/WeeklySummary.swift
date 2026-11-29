@@ -78,7 +78,7 @@ enum WeeklySummary {
         var parts: [String] = []
 
         let thisWeek = sessions.filter { $0.date >= weekStart }
-        let sets = thisWeek.reduce(0) { $0 + $1.exercises.reduce(0) { $0 + $1.sets.filter { $0.reps > 0 }.count } }
+        let sets = thisWeek.reduce(0) { $0 + $1.exercises.reduce(0) { $0 + $1.sets.filter { $0.isWorkingSet }.count } }
         if thisWeek.isEmpty {
             parts.append("No strength sessions logged this week.")
         } else {
