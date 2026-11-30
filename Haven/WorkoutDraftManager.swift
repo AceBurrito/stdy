@@ -8,7 +8,7 @@ import Foundation
 
 // MARK: - App Group Container
 
-let sharedDefaults = UserDefaults(suiteName: "group.com.atlas.workout") ?? UserDefaults.standard
+let sharedDefaults = UserDefaults(suiteName: "group.com.atlas.workouts") ?? UserDefaults.standard
 
 struct WorkoutDraft: Codable {
     let workoutName: String

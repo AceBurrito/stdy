@@ -37,7 +37,15 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         // Timed or distance sets: "s", " yd", " m". nil = reps.
         var amountSuffix: String? = nil
         
+        // Timed set countdown (planks, holds). nil = no hold running.
+        // The hold counts down from setTimerStart to setTimerEnd.
+        var setTimerStart: Date? = nil
+        var setTimerEnd: Date? = nil
+        
         var isRepBased: Bool { amountSuffix == nil }
+        
+        /// Seconds-based set (plank, hold), as opposed to reps or distance.
+        var isTimedSet: Bool { amountSuffix == "s" }
         
         /// "10", "45s", "40 yd"
         var amountText: String { "\(nextReps)\(amountSuffix ?? "")" }

@@ -38,6 +38,13 @@ struct WorkoutActivityLiveActivity: Widget {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 24))
                             .foregroundColor(.teal)
+                    } else if let hold = holdInterval(context) {
+                        Text(timerInterval: hold, countsDown: true)
+                            .font(.system(size: 22, weight: .medium).monospacedDigit())
+                            .monospacedDigit()
+                            .foregroundColor(.white)
+                            .frame(width: 60)
+                            .multilineTextAlignment(.trailing)
                     } else if context.state.isResting, let endTime = context.state.restTimerEnd, endTime > Date() {
                         Text(timerInterval: Date.now...endTime, countsDown: true)
                             .font(.system(size: 22, weight: .medium).monospacedDigit())
@@ -53,7 +60,18 @@ struct WorkoutActivityLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     if !context.state.isWorkoutComplete {
                         HStack(spacing: 10) {
-                            if context.state.isResting,
+                            if holdInterval(context) != nil {
+                                Button(intent: CancelTimedSetIntent()) {
+                                    Text("Cancel")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 6)
+                                        .background(Color.white.opacity(0.15))
+                                        .cornerRadius(8)
+                                }
+                                .buttonStyle(.plain)
+                            } else if context.state.isResting,
                                let endTime = context.state.restTimerEnd,
                                endTime > Date() {
                                 Button(intent: SkipRestIntent()) {
@@ -63,6 +81,17 @@ struct WorkoutActivityLiveActivity: Widget {
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 6)
                                         .background(Color.white.opacity(0.15))
+                                        .cornerRadius(8)
+                                }
+                                .buttonStyle(.plain)
+                            } else if context.state.isTimedSet {
+                                Button(intent: StartTimedSetIntent()) {
+                                    Text("▶ Start")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.teal)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 6)
+                                        .background(Color.teal.opacity(0.15))
                                         .cornerRadius(8)
                                 }
                                 .buttonStyle(.plain)
@@ -92,6 +121,12 @@ struct WorkoutActivityLiveActivity: Widget {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 12))
                         .foregroundColor(.teal)
+                } else if let hold = holdInterval(context) {
+                    Text(timerInterval: hold, countsDown: true)
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .monospacedDigit()
+                        .foregroundColor(.white)
+                        .frame(width: 40)
                 } else if context.state.isResting, let endTime = context.state.restTimerEnd, endTime > Date() {
                     Text(timerInterval: Date.now...endTime, countsDown: true)
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
@@ -118,6 +153,8 @@ struct WorkoutActivityLiveActivity: Widget {
     private func lockScreenView(context: ActivityViewContext<WorkoutActivityAttributes>) -> some View {
         if context.state.isWorkoutComplete {
             workoutCompleteView(context: context)
+        } else if let hold = holdInterval(context) {
+            holdingView(context: context, hold: hold)
         } else if context.state.isResting, let endTime = context.state.restTimerEnd, endTime > Date() {
             restingView(context: context, endTime: endTime)
         } else {
@@ -283,6 +320,76 @@ struct WorkoutActivityLiveActivity: Widget {
     }
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // MODE 1b: HOLDING (timed set countdown: planks, holds)
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    
+    @ViewBuilder
+    private func holdingView(context: ActivityViewContext<WorkoutActivityAttributes>, hold: ClosedRange<Date>) -> some View {
+        VStack(spacing: 10) {
+            header(context: context)
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text(context.state.exerciseName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Text("Set \(context.state.currentSet) of \(context.state.totalSets) · \(context.state.amountText) hold")
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.45))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            
+            HStack(spacing: 10) {
+                Text("Hold:")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.teal.opacity(0.75))
+                
+                Text(timerInterval: hold, countsDown: true)
+                    .font(.system(size: 28, weight: .light).monospacedDigit())
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                
+                Spacer()
+                
+                Button(intent: CancelTimedSetIntent()) {
+                    Text("Cancel")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.1))
+                        .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+                
+                Button(intent: LogSetIntent()) {
+                    Text("✓ Log")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.teal)
+                        .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(10)
+            .background(Color.teal.opacity(0.07))
+            .cornerRadius(10)
+            
+            ProgressView(timerInterval: hold, countsDown: false) {
+                EmptyView()
+            } currentValueLabel: {
+                EmptyView()
+            }
+            .progressViewStyle(.linear)
+            .tint(.teal)
+            .frame(height: 3)
+        }
+        .padding(14)
+    }
+    
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     // MODE 2: READY TO LOG
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     
@@ -324,7 +431,41 @@ struct WorkoutActivityLiveActivity: Widget {
             }
             
             HStack(spacing: 6) {
-                if context.state.isBodyweight {
+                if context.state.isTimedSet {
+                    // Planks and holds: weight (if any) as text, seconds −/+, then Start
+                    if !context.state.isBodyweight, let w = context.state.nextWeight {
+                        Text("\(Int(w)) ×")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(.white.opacity(0.5))
+                    }
+                    
+                    Button(intent: SubtractRepIntent()) {
+                        Text("−")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.teal)
+                            .frame(width: 26, height: 30)
+                            .background(Color.teal.opacity(0.12))
+                            .cornerRadius(5)
+                    }
+                    .buttonStyle(.plain)
+                    
+                    Text(context.state.amountText)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(minWidth: 36)
+                        .multilineTextAlignment(.center)
+                    
+                    Button(intent: AddRepIntent()) {
+                        Text("+")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.teal)
+                            .frame(width: 26, height: 30)
+                            .background(Color.teal.opacity(0.12))
+                            .cornerRadius(5)
+                    }
+                    .buttonStyle(.plain)
+                    
+                } else if context.state.isBodyweight {
                     if context.state.isRepBased {
                         Text("BW")
                             .font(.system(size: 14, weight: .medium))
@@ -422,6 +563,23 @@ struct WorkoutActivityLiveActivity: Widget {
                 
                 Spacer()
                 
+                if context.state.isTimedSet {
+                    Button(intent: StartTimedSetIntent()) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Start")
+                                .font(.system(size: 14, weight: .bold))
+                        }
+                        .foregroundColor(.teal)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.teal.opacity(0.15))
+                        .cornerRadius(8)
+                    }
+                    .buttonStyle(.plain)
+                }
+                
                 Button(intent: LogSetIntent()) {
                     HStack(spacing: 3) {
                         Text("✓")
@@ -447,6 +605,35 @@ struct WorkoutActivityLiveActivity: Widget {
     }
     
     // MARK: - Shared
+    
+    /// The running hold countdown, or nil when no timed set is in progress.
+    private func holdInterval(_ context: ActivityViewContext<WorkoutActivityAttributes>) -> ClosedRange<Date>? {
+        guard let start = context.state.setTimerStart,
+              let end = context.state.setTimerEnd,
+              end > Date(), start < end else { return nil }
+        return start...end
+    }
+    
+    @ViewBuilder
+    private func header(context: ActivityViewContext<WorkoutActivityAttributes>) -> some View {
+        HStack {
+            HStack(spacing: 7) {
+                Image(systemName: "dumbbell.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(.teal)
+                Text(context.state.workoutName)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white.opacity(0.65))
+            }
+            Spacer()
+            if let start = context.state.workoutStartTime {
+                Text(timerInterval: start...Date.now, countsDown: false)
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .monospacedDigit()
+                    .foregroundColor(.white.opacity(0.4))
+            }
+        }
+    }
     
     @ViewBuilder
     private func progressBar(context: ActivityViewContext<WorkoutActivityAttributes>, overrideProgress: CGFloat? = nil) -> some View {

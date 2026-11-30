@@ -177,7 +177,13 @@ struct WorkoutLogView: View {
                         RestTimerCard(
                             timer: timer,
                             onDismiss: { dismissRestTimer() },
-                            onAddTime: { activeRestTimer?.addTime(30) }
+                            onAddTime: {
+                                guard let timer = activeRestTimer else { return }
+                                timer.addTime(30)
+                                WorkoutLiveActivityManager.shared.updateRestEnd(
+                                    Date().addingTimeInterval(TimeInterval(timer.remainingSeconds))
+                                )
+                            }
                         )
                         .padding(.horizontal, 16)
                         .padding(.bottom, 16)
@@ -241,6 +247,19 @@ struct WorkoutLogView: View {
                 if newPhase == .active {
                     syncFromSharedState()
                 }
+            }
+            // Lock screen buttons run in this process, so react right away
+            .onReceive(NotificationCenter.default.publisher(for: .lockScreenStartTimedSet)) { _ in
+                startTimedSetFromLockScreen()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .lockScreenStopTimedSet)) { _ in
+                // Logged or cancelled on the lock screen; the Live Activity is already updated
+                activeSetTimer?.cancel()
+                activeSetTimer = nil
+                syncFromSharedState()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .lockScreenSkippedRest)) { _ in
+                activeRestTimer = nil
             }
             .sheet(isPresented: $showingExercisePicker) {
                 ExercisePickerView(
@@ -705,7 +724,13 @@ struct WorkoutLogView: View {
         saveDraft()
         
         // Save shared state for lock screen buttons
-        let exerciseIdx = exercises.firstIndex(where: { $0.name == exerciseName }) ?? 0
+        saveSharedState(currentExerciseName: exerciseName)
+    }
+    
+    /// Writes the workout to the App Group so the lock screen buttons
+    /// (Log, +/−, Start) act on the same sets as this screen.
+    private func saveSharedState(currentExerciseName: String) {
+        let exerciseIdx = exercises.firstIndex(where: { $0.name == currentExerciseName }) ?? 0
         let sharedState = SharedWorkoutState(
             workoutName: workoutName,
             exercises: exercises.map { ex in
@@ -1015,6 +1040,21 @@ struct WorkoutLogView: View {
         activeSetTimer?.cancel()
         activeRestTimer = nil
         
+        // A plank can be the first thing logged: start the workout clock and Live Activity here
+        if workoutStartTime == nil {
+            workoutStartTime = Date()
+            WorkoutLiveActivityManager.shared.startActivity(
+                workoutName: workoutName,
+                exerciseName: exercise.name,
+                totalSets: exercise.sets.count,
+                totalExercises: exercises.count,
+                nextWeight: exercise.sets[setIndex].actualWeight,
+                nextReps: target,
+                isBodyweight: exercise.isBodyweight,
+                amountSuffix: amountSuffix(for: exercise.measurement)
+            )
+        }
+        
         let timer = SetTimer(
             exerciseID: exerciseID,
             exerciseName: exercise.name,
@@ -1025,6 +1065,39 @@ struct WorkoutLogView: View {
             completeTimedSet(exerciseID: exerciseID, setIndex: setIndex, seconds: seconds)
         }
         withAnimation(.spring()) { activeSetTimer = timer }
+        
+        // Show the countdown on the lock screen too
+        let completedExerciseCount = exercises.filter { ex in
+            ex.sets.allSatisfy { $0.isCompleted } && !ex.sets.isEmpty
+        }.count
+        WorkoutLiveActivityManager.shared.startSetCountdown(
+            exerciseName: exercise.name,
+            currentSet: setIndex + 1,
+            totalSets: exercise.sets.count,
+            nextWeight: exercise.sets[setIndex].actualWeight,
+            targetSeconds: target,
+            isBodyweight: exercise.isBodyweight,
+            workoutName: workoutName,
+            totalExercises: exercises.count,
+            completedExercises: completedExerciseCount,
+            workoutStartTime: workoutStartTime,
+            holdStart: timer.holdStart,
+            holdEnd: timer.holdEnd
+        )
+        saveSharedState(currentExerciseName: exercise.name)
+    }
+    
+    /// Start tapped on the lock screen: run the same countdown for the set the
+    /// lock screen is showing, so it logs itself at zero.
+    private func startTimedSetFromLockScreen() {
+        syncFromSharedState()   // pick up sets already logged on the lock screen
+        guard activeSetTimer == nil,
+              let shared = SharedWorkoutStore.load(),
+              let sharedExercise = shared.currentExercise,
+              let exIndex = exercises.firstIndex(where: { $0.name == sharedExercise.name }),
+              exercises[exIndex].measurement == .time,
+              let setIndex = exercises[exIndex].sets.firstIndex(where: { !$0.isCompleted }) else { return }
+        startSetTimer(exerciseID: exercises[exIndex].id, setIndex: setIndex)
     }
     
     /// Logs a timed set with the seconds actually held, then runs the normal
@@ -1042,6 +1115,7 @@ struct WorkoutLogView: View {
     private func cancelSetTimer() {
         activeSetTimer?.cancel()
         withAnimation(.spring()) { activeSetTimer = nil }
+        WorkoutLiveActivityManager.shared.clearSetCountdown()
     }
     
     /// Unit shown after the amount on the lock screen. nil for reps.
