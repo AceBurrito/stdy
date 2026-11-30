@@ -1,6 +1,40 @@
 import Foundation
 import UserNotifications
 
+// MARK: - Notification Taps
+
+/// Routes notification taps into the app. The weekly summary opens the Weekly Review.
+final class NotificationTapHandler: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationTapHandler()
+    nonisolated static let deepLinkKey = "deeplink"
+
+    weak var router: NavigationRouter?
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let identifier = response.notification.request.identifier
+        let link = response.notification.request.content.userInfo[NotificationTapHandler.deepLinkKey] as? String
+        Task { @MainActor in
+            if identifier == WeeklySummary.identifier || link == WeeklySummary.deepLink {
+                NotificationTapHandler.shared.router?.showWeeklyReview = true
+            }
+            completionHandler()
+        }
+    }
+
+    /// Show banners even while the app is open.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
+    }
+}
+
 class NotificationManager {
     static let shared = NotificationManager()
     

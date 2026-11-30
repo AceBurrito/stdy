@@ -69,6 +69,12 @@ struct ProfileView: View {
                 NavigationLink(destination: TrainingProgramView()) {
                     profileRow(label: "Training Plan", value: "Schedule & routines")
                 }
+
+                Divider().background(Color.white.opacity(0.1))
+
+                NavigationLink(destination: WeeklyReviewView()) {
+                    profileRow(label: "Weekly Review", value: "Last 10 weeks")
+                }
             }
             .background(Color.atlasCardDark)
             .cornerRadius(10)

@@ -10,4 +10,7 @@ import SwiftUI
 @Observable
 class NavigationRouter {
     var selectedTab: Int = AppTab.today.rawValue
+    /// Presents the Weekly Review over whatever tab is showing
+    /// (summary notification tap, atlas://weekly-review, Today card).
+    var showWeeklyReview = false
 }

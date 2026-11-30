@@ -152,19 +152,35 @@ struct SteadyBarChart: View {
         let value: Double
         /// Current, unfinished period: drawn lighter
         var isPartial: Bool = false
+        /// The one bar to call out: drawn in the tint with its value on top, the rest go gray
+        var isHighlighted: Bool = false
     }
 
     let bars: [Bar]
     var tint: Color = .atlasPrimary
     var target: Double? = nil
     var height: CGFloat = 120
+    /// Format for y-axis labels and the highlighted bar's value
+    var axisFormat: (Double) -> String = { String(format: "%.0f", $0) }
+
+    private var hasHighlight: Bool { bars.contains { $0.isHighlighted } }
+
+    private func color(for bar: Bar) -> Color {
+        if hasHighlight { return bar.isHighlighted ? tint : Color.steadyTextFaint }
+        return bar.isPartial ? tint.opacity(0.4) : tint
+    }
 
     var body: some View {
         Chart {
             ForEach(bars) { bar in
                 BarMark(x: .value("Week", bar.date, unit: .weekOfYear), y: .value("Value", bar.value), width: .ratio(0.6))
-                    .foregroundStyle(bar.isPartial ? tint.opacity(0.4) : tint)
+                    .foregroundStyle(color(for: bar))
                     .cornerRadius(2)
+                    .annotation(position: .top, spacing: 3) {
+                        Text(bar.isHighlighted ? axisFormat(bar.value) : "")
+                            .font(SteadyType.metric(10))
+                            .foregroundColor(.atlasText)
+                    }
             }
             if let target {
                 RuleMark(y: .value("Target", target))
@@ -183,7 +199,7 @@ struct SteadyBarChart: View {
                 AxisGridLine().foregroundStyle(Color.steadyHairline)
                 AxisValueLabel {
                     if let v = value.as(Double.self) {
-                        Text(String(format: "%.0f", v))
+                        Text(axisFormat(v))
                             .font(SteadyType.metric(10, weight: .regular))
                             .foregroundColor(.atlasTextMuted)
                     }
