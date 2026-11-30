@@ -223,9 +223,15 @@ struct WeeklyReviewView: View {
         if isVolume {
             average = review.ranking.average.map { unitFormatter.fromLbs($0) }
         } else {
-            average = trained.isEmpty ? nil : Double(trained.reduce(0) { $0 + $1.sessions }) / Double(trained.count)
+            let totalSessions = trained.reduce(0) { $0 + $1.sessions }
+            average = trained.isEmpty ? nil : Double(totalSessions) / Double(trained.count)
         }
-        let format: (Double) -> String = isVolume ? axisVolume : { String(format: "%.0f", $0) }
+        let format: (Double) -> String
+        if isVolume {
+            format = { value in axisVolume(value) }
+        } else {
+            format = { value in String(format: "%.0f", value) }
+        }
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {

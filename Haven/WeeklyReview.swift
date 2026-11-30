@@ -90,7 +90,7 @@ struct WeekRanking {
         let prior = history.filter { $0.weekStart < reviewed.weekStart && $0.trained }
         let rank = 1 + prior.filter { $0.tonnage > reviewed.tonnage }.count
         let recent = prior.suffix(10)
-        let average = recent.isEmpty ? nil : recent.reduce(0) { $0 + $1.tonnage } / Double(recent.count)
+        let average: Double? = recent.isEmpty ? nil : recent.reduce(0) { $0 + $1.tonnage } / Double(recent.count)
         return WeekRanking(rank: rank, trainedWeeks: prior.count + (reviewed.trained ? 1 : 0), average: average)
     }
 }
@@ -185,7 +185,7 @@ struct WeeklyReview {
 
         let history = WeeklyVolume.weeks(sessions: upToReview, from: min(firstSession, weekStart), through: weekStart, calendar: calendar)
         guard let current = history.last else { return nil }
-        let previous = history.count >= 2 ? history[history.count - 2] : nil
+        let previous: WeekVolume? = history.count >= 2 ? history[history.count - 2] : nil
         let chartStart = calendar.date(byAdding: .day, value: -63, to: weekStart) ?? weekStart
         let chartWeeks = WeeklyVolume.weeks(sessions: upToReview, from: chartStart, through: weekStart, calendar: calendar)
         let ranking = WeekRanking.compute(history: history, reviewed: current)
@@ -193,7 +193,7 @@ struct WeeklyReview {
         // Plan
         let resolver = MuscleGroupResolver(customExercises: input.customExercises)
         let strengthDays = input.program?.workoutDays.filter { $0.dayType == "strength" } ?? []
-        let plannedSessions = strengthDays.isEmpty ? nil : strengthDays.count
+        let plannedSessions: Int? = strengthDays.isEmpty ? nil : strengthDays.count
         let plan = PlanVolume.weeklySets(program: input.program, resolver: resolver)
 
         // Muscle gaps for the reviewed week
