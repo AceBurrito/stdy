@@ -1,6 +1,6 @@
 // BodyCompView.swift
 // Steady — Body tab.
-// Layout: headline (weight trend, body fat, lean mass) → trend chart → body fat
+// Layout: headline (latest weight, body fat, lean mass) → trend chart → body fat
 // goal → metabolic age → recent entries → progress photos.
 // Weight and body fat come from manual entries plus an Apple Health import.
 
@@ -213,9 +213,9 @@ struct BodyCompView: View {
                 HStack(alignment: .top, spacing: 0) {
                     metricColumn(
                         label: "Weight",
-                        value: (state.trendWeight ?? state.latestWeight).map { BodyFormat.number(unitFormatter.fromLbs($0)) } ?? "—",
+                        value: state.latestWeight.map { BodyFormat.number(unitFormatter.fromLbs($0)) } ?? "—",
                         unit: unitFormatter.weightUnit,
-                        footnote: rateText
+                        footnote: state.weightPoints.last.map { BodyFormat.relativeDay($0.date) }
                     )
                     divider
                     metricColumn(
@@ -227,21 +227,43 @@ struct BodyCompView: View {
                     divider
                     metricColumn(
                         label: "Lean mass",
-                        value: state.leanMass.map { BodyFormat.number(unitFormatter.fromLbs($0)) } ?? "—",
-                        unit: state.leanMass == nil ? "" : unitFormatter.weightUnit,
-                        footnote: state.fatMass.map { "fat " + BodyFormat.number(unitFormatter.fromLbs($0)) } ?? "needs body fat"
+                        value: headlineLeanMass.map { BodyFormat.number(unitFormatter.fromLbs($0)) } ?? "—",
+                        unit: headlineLeanMass == nil ? "" : unitFormatter.weightUnit,
+                        footnote: headlineFatMass.map { "fat " + BodyFormat.number(unitFormatter.fromLbs($0)) } ?? "needs body fat"
                     )
                 }
-                Text("Weight is your 7-day trend, so one heavy morning doesn't move it much.")
-                    .font(SteadyType.caption)
-                    .foregroundColor(.steadyTextFaint)
+                if let trendText {
+                    Text(trendText)
+                        .font(SteadyType.caption)
+                        .foregroundColor(.steadyTextFaint)
+                }
             }
         }
         .steadyPanel()
     }
 
-    private var rateText: String? {
-        guard let rate = state.weeklyWeightRate else { return state.weightPoints.count > 1 ? "trend building" : nil }
+    /// Headline lean and fat mass use the same latest weight and body fat shown
+    /// beside them, so the three numbers add up. The goal and metabolic age still
+    /// work from the 7-day trend.
+    private var headlineLeanMass: Double? {
+        guard let weight = state.latestWeight, let bf = state.latestBodyFat else { return nil }
+        return weight * (1 - bf)
+    }
+
+    private var headlineFatMass: Double? {
+        guard let weight = state.latestWeight, let bf = state.latestBodyFat else { return nil }
+        return weight * bf
+    }
+
+    /// "7-day avg 182.4 lb · −0.6 lb/wk" under the headline.
+    private var trendText: String? {
+        guard state.weightPoints.count > 1, let trend = state.trendWeight else { return nil }
+        let avg = String(format: "7-day avg %@ %@", BodyFormat.number(unitFormatter.fromLbs(trend)), unitFormatter.weightUnit)
+        return avg + " · " + rateText
+    }
+
+    private var rateText: String {
+        guard let rate = state.weeklyWeightRate else { return "trend building" }
         let value = unitFormatter.fromLbs(abs(rate))
         if value < 0.05 { return "holding steady" }
         return String(format: "%@%.1f %@/wk", rate > 0 ? "+" : "−", value, unitFormatter.weightUnit)

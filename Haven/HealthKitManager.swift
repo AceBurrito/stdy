@@ -737,9 +737,10 @@ class HealthKitManager: ObservableObject {
     private static let bodyCompImportKey = "bodyCompHealthImportDate"
 
     /// Copies weight and body fat readings from Apple Health into BodyCompEntry,
-    /// one entry per day. Days the user logged by hand keep their weight; a
-    /// missing body fat value is filled in from Health. First run looks back a
-    /// year, later runs only re-check the last few days.
+    /// one entry per day. Days the user logged by hand keep their weight unless
+    /// Health has a later weigh-in that day; a missing body fat value is filled
+    /// in from Health. First run looks back a year, later runs only re-check the
+    /// last few days.
     func importBodyComposition(modelContext: ModelContext) async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let calendar = Calendar.current
@@ -783,13 +784,15 @@ class HealthKitManager: ObservableObject {
             let manualEntries = dayEntries.filter { !$0.isFromHealth }
             let fat = fatByDay[day]
 
-            if !manualEntries.isEmpty {
-                // Hand-logged day: only fill a missing body fat value
-                if let fat, let latest = manualEntries.max(by: { $0.date < $1.date }), latest.bodyFat == nil {
-                    latest.bodyFat = fat
+            if let latestManual = manualEntries.max(by: { $0.date < $1.date }) {
+                // Hand-logged day: fill a missing body fat value
+                if let fat, latestManual.bodyFat == nil {
+                    latestManual.bodyFat = fat
                     updated += 1
                 }
-                continue
+                // The hand-logged weight stands unless Health has a newer weigh-in
+                // that day (e.g. a smart scale reading after a morning entry).
+                guard let w = weightByDay[day], w.date > latestManual.date else { continue }
             }
 
             if let healthEntry {
