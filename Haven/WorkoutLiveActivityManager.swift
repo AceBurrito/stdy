@@ -69,6 +69,7 @@ final class WorkoutLiveActivityManager {
             amountSuffix: amountSuffix
         )
         request(state: initialState, workoutStartTime: now, staleDate: nil)
+        WatchBridge.shared.push(initialState)
     }
     
     /// Ends whatever was showing before, then requests a fresh activity.
@@ -105,6 +106,8 @@ final class WorkoutLiveActivityManager {
     /// Updates the running activity, or starts one if none is showing
     /// (for example after the app was relaunched and the draft restored).
     private func apply(_ state: WorkoutActivityAttributes.ContentState, staleDate: Date?) {
+        // The watch shows whatever the lock screen shows
+        WatchBridge.shared.push(state)
         let content = ActivityContent(state: state, staleDate: staleDate)
         guard let activity = liveActivity else {
             request(state: state, workoutStartTime: state.workoutStartTime ?? Date(), staleDate: staleDate)
@@ -251,6 +254,7 @@ final class WorkoutLiveActivityManager {
     /// to catch any orphans from crashes, force-quits, or missed end calls.
     func endActivity() {
         endAllActivities()
+        WatchBridge.shared.push(nil)
     }
     
     // MARK: - End ALL Activities (BUG-015 Fix)
