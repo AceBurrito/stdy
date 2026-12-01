@@ -177,7 +177,13 @@ struct WorkoutLogView: View {
                         RestTimerCard(
                             timer: timer,
                             onDismiss: { dismissRestTimer() },
-                            onAddTime: { activeRestTimer?.addTime(30) }
+                            onAddTime: {
+                                guard let timer = activeRestTimer else { return }
+                                timer.addTime(30)
+                                WorkoutLiveActivityManager.shared.updateRestEnd(
+                                    Date().addingTimeInterval(TimeInterval(timer.remainingSeconds))
+                                )
+                            }
                         )
                         .padding(.horizontal, 16)
                         .padding(.bottom, 16)
@@ -241,6 +247,19 @@ struct WorkoutLogView: View {
                 if newPhase == .active {
                     syncFromSharedState()
                 }
+            }
+            // Lock screen buttons run in this process, so react right away
+            .onReceive(NotificationCenter.default.publisher(for: .lockScreenStartTimedSet)) { _ in
+                startTimedSetFromLockScreen()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .lockScreenStopTimedSet)) { _ in
+                // Logged or cancelled on the lock screen; the Live Activity is already updated
+                activeSetTimer?.cancel()
+                activeSetTimer = nil
+                syncFromSharedState()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .lockScreenSkippedRest)) { _ in
+                activeRestTimer = nil
             }
             .sheet(isPresented: $showingExercisePicker) {
                 ExercisePickerView(
@@ -705,7 +724,13 @@ struct WorkoutLogView: View {
         saveDraft()
         
         // Save shared state for lock screen buttons
-        let exerciseIdx = exercises.firstIndex(where: { $0.name == exerciseName }) ?? 0
+        saveSharedState(currentExerciseName: exerciseName)
+    }
+    
+    /// Writes the workout to the App Group so the lock screen buttons
+    /// (Log, +/−, Start) act on the same sets as this screen.
+    private func saveSharedState(currentExerciseName: String) {
+        let exerciseIdx = exercises.firstIndex(where: { $0.name == currentExerciseName }) ?? 0
         let sharedState = SharedWorkoutState(
             workoutName: workoutName,
             exercises: exercises.map { ex in
@@ -1015,6 +1040,21 @@ struct WorkoutLogView: View {
         activeSetTimer?.cancel()
         activeRestTimer = nil
         
+        // A plank can be the first thing logged: start the workout clock and Live Activity here
+        if workoutStartTime == nil {
+            workoutStartTime = Date()
+            WorkoutLiveActivityManager.shared.startActivity(
+                workoutName: workoutName,
+                exerciseName: exercise.name,
+                totalSets: exercise.sets.count,
+                totalExercises: exercises.count,
+                nextWeight: exercise.sets[setIndex].actualWeight,
+                nextReps: target,
+                isBodyweight: exercise.isBodyweight,
+                amountSuffix: amountSuffix(for: exercise.measurement)
+            )
+        }
+        
         let timer = SetTimer(
             exerciseID: exerciseID,
             exerciseName: exercise.name,
@@ -1025,6 +1065,39 @@ struct WorkoutLogView: View {
             completeTimedSet(exerciseID: exerciseID, setIndex: setIndex, seconds: seconds)
         }
         withAnimation(.spring()) { activeSetTimer = timer }
+        
+        // Show the countdown on the lock screen too
+        let completedExerciseCount = exercises.filter { ex in
+            ex.sets.allSatisfy { $0.isCompleted } && !ex.sets.isEmpty
+        }.count
+        WorkoutLiveActivityManager.shared.startSetCountdown(
+            exerciseName: exercise.name,
+            currentSet: setIndex + 1,
+            totalSets: exercise.sets.count,
+            nextWeight: exercise.sets[setIndex].actualWeight,
+            targetSeconds: target,
+            isBodyweight: exercise.isBodyweight,
+            workoutName: workoutName,
+            totalExercises: exercises.count,
+            completedExercises: completedExerciseCount,
+            workoutStartTime: workoutStartTime,
+            holdStart: timer.holdStart,
+            holdEnd: timer.holdEnd
+        )
+        saveSharedState(currentExerciseName: exercise.name)
+    }
+    
+    /// Start tapped on the lock screen: run the same countdown for the set the
+    /// lock screen is showing, so it logs itself at zero.
+    private func startTimedSetFromLockScreen() {
+        syncFromSharedState()   // pick up sets already logged on the lock screen
+        guard activeSetTimer == nil,
+              let shared = SharedWorkoutStore.load(),
+              let sharedExercise = shared.currentExercise,
+              let exIndex = exercises.firstIndex(where: { $0.name == sharedExercise.name }),
+              exercises[exIndex].measurement == .time,
+              let setIndex = exercises[exIndex].sets.firstIndex(where: { !$0.isCompleted }) else { return }
+        startSetTimer(exerciseID: exercises[exIndex].id, setIndex: setIndex)
     }
     
     /// Logs a timed set with the seconds actually held, then runs the normal
@@ -1042,6 +1115,7 @@ struct WorkoutLogView: View {
     private func cancelSetTimer() {
         activeSetTimer?.cancel()
         withAnimation(.spring()) { activeSetTimer = nil }
+        WorkoutLiveActivityManager.shared.clearSetCountdown()
     }
     
     /// Unit shown after the amount on the lock screen. nil for reps.
@@ -2372,7 +2446,6 @@ final class SetTimer: ObservableObject {
     private var ticker: Timer?
     private var isFinished = false
     private var lastCueSecond: Int?
-    private let notificationID = "set-timer-\(UUID().uuidString)"
     private let backgroundManager = BackgroundTimerManager.shared
     
     init(exerciseID: UUID, exerciseName: String, setIndex: Int, targetSeconds: Int) {
@@ -2459,10 +2532,7 @@ final class SetTimer: ObservableObject {
     private func finish(seconds: Int) {
         isFinished = true
         teardown()
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        if UIApplication.shared.applicationState == .active {
-            AudioServicesPlaySystemSound(1007)
-        }
+        Self.timeUpAlert()
         let handler = onFinish
         onFinish = nil
         handler?(seconds)
@@ -2472,7 +2542,19 @@ final class SetTimer: ObservableObject {
         ticker?.invalidate()
         ticker = nil
         backgroundManager.allowScreenSleep()
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID])
+        TimedSetAlert.cancel()
+    }
+    
+    /// Time's up: three long vibrations plus a chime, strong enough to feel
+    /// through a pocket mid-carry. Vibrates even with the ringer on silent.
+    static func timeUpAlert() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        AudioServicesPlaySystemSound(1007)
+        for delay in [0.0, 0.7, 1.4] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            }
+        }
     }
     
     private func scheduleNotification() {
@@ -2481,13 +2563,9 @@ final class SetTimer: ObservableObject {
                 UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
             }
         }
-        let content = UNMutableNotificationContent()
-        content.title = "Time"
-        content.body = "\(exerciseName), set \(setIndex + 1): \(SetFormat.duration(targetSeconds)) done."
-        content.sound = .default
-        let interval = max(holdEnd.timeIntervalSinceNow, 1)
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notificationID, content: content, trigger: trigger))
+        // Fires with sound and vibration if the phone is locked or the app is
+        // suspended when the hold ends; the in-app alert covers the rest.
+        TimedSetAlert.schedule(exerciseName: exerciseName, setNumber: setIndex + 1, seconds: targetSeconds, at: holdEnd)
     }
     
     deinit {

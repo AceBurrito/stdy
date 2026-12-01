@@ -61,7 +61,7 @@ struct SharedWorkoutState: Codable {
 final class SharedWorkoutStore {
     
     private static let stateKey = "atlas_shared_workout_state"
-    private static let defaults = UserDefaults(suiteName: "group.com.atlas.workout") ?? UserDefaults.standard
+    private static let defaults = UserDefaults(suiteName: "group.com.atlas.workouts") ?? UserDefaults.standard
     
     static func save(_ state: SharedWorkoutState) {
         if let data = try? JSONEncoder().encode(state) {

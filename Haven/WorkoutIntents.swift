@@ -8,6 +8,63 @@
 import AppIntents
 import ActivityKit
 import Foundation
+import UserNotifications
+
+// MARK: - Timed set alert
+//
+// One notification for "time's up" on a plank or carry, scheduled at the end of
+// the hold so it buzzes and sounds even with the phone locked in a pocket.
+// The app's timer and the lock screen Start button share one identifier, so
+// starting from either place replaces it instead of alerting twice.
+
+enum TimedSetAlert {
+    static let identifier = "steady-set-timer"
+    
+    static func schedule(exerciseName: String, setNumber: Int, seconds: Int, at end: Date) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        
+        let content = UNMutableNotificationContent()
+        content.title = "Time"
+        content.body = "\(exerciseName), set \(setNumber): \(durationText(seconds)) done."
+        content.sound = .default
+        content.interruptionLevel = .active
+        
+        let interval = max(end.timeIntervalSinceNow, 1)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+    }
+    
+    static func cancel() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+    }
+    
+    /// "45s" under a minute, "1:30" from a minute up.
+    private static func durationText(_ seconds: Int) -> String {
+        seconds < 60 ? "\(max(seconds, 0))s" : String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+// MARK: - Lock screen → app signals
+//
+// Live Activity intents run in the app's process, so they can tell an open
+// workout log what happened on the lock screen right away, instead of waiting
+// for the app to come back to the foreground.
+
+extension Notification.Name {
+    /// Start the countdown for the current timed set (plank, hold).
+    static let lockScreenStartTimedSet = Notification.Name("steady.lockScreen.startTimedSet")
+    /// A timed set was logged or cancelled from the lock screen: stop the in-app countdown.
+    static let lockScreenStopTimedSet = Notification.Name("steady.lockScreen.stopTimedSet")
+    /// Rest was skipped from the lock screen: clear the in-app rest timer.
+    static let lockScreenSkippedRest = Notification.Name("steady.lockScreen.skippedRest")
+}
+
+private func notifyApp(_ name: Notification.Name) async {
+    await MainActor.run {
+        NotificationCenter.default.post(name: name, object: nil)
+    }
+}
 
 // MARK: - Log Set Intent
 
@@ -44,6 +101,8 @@ struct LogSetIntent: LiveActivityIntent {
         if allExercisesDone {
             SharedWorkoutStore.save(state)
             await updateActivity(state: state, restEnd: nil, workoutComplete: true)
+            TimedSetAlert.cancel()
+        await notifyApp(.lockScreenStopTimedSet)
             return .result()
         }
         
@@ -57,6 +116,8 @@ struct LogSetIntent: LiveActivityIntent {
         
         SharedWorkoutStore.save(state)
         await updateActivity(state: state, restEnd: restEnd, workoutComplete: false)
+        TimedSetAlert.cancel()
+        await notifyApp(.lockScreenStopTimedSet)
         
         return .result()
     }
@@ -142,6 +203,7 @@ struct SkipRestIntent: LiveActivityIntent {
         for activity in Activity<WorkoutActivityAttributes>.activities {
             await activity.update(content)
         }
+        await notifyApp(.lockScreenSkippedRest)
         
         return .result()
     }
@@ -186,7 +248,7 @@ struct AddRestTimeIntent: LiveActivityIntent {
             amountSuffix: exercise.amountSuffix
         )
         
-        let content = ActivityContent(state: contentState, staleDate: nil)
+        let content = ActivityContent(state: contentState, staleDate: newRestEnd)
         for activity in Activity<WorkoutActivityAttributes>.activities {
             await activity.update(content)
         }
@@ -234,11 +296,86 @@ struct SubtractRestTimeIntent: LiveActivityIntent {
             amountSuffix: exercise.amountSuffix
         )
         
-        let content = ActivityContent(state: contentState, staleDate: nil)
+        let content = ActivityContent(state: contentState, staleDate: newRestEnd)
         for activity in Activity<WorkoutActivityAttributes>.activities {
             await activity.update(content)
         }
         
+        return .result()
+    }
+}
+
+// MARK: - Start Timed Set (planks, holds)
+
+/// Starts the hold countdown from the lock screen. The Live Activity shows the
+/// countdown on its own; an open workout log also starts its in-app timer, which
+/// logs the set at zero. If the app can't run, the countdown still ends and the
+/// Log button comes back so the set can be logged by hand.
+struct StartTimedSetIntent: LiveActivityIntent {
+    
+    static var title: LocalizedStringResource = "Start Timed Set"
+    static var description: IntentDescription = "Starts the countdown for the current timed set"
+    
+    /// Matches SetTimer.leadInSeconds in the app: 3 seconds to get into position.
+    private static let leadInSeconds: TimeInterval = 3
+    
+    func perform() async throws -> some IntentResult {
+        guard let state = SharedWorkoutStore.load(),
+              let exercise = state.currentExercise else { return .result() }
+        
+        let nextSetIdx = exercise.nextSetIndex
+        guard nextSetIdx < exercise.sets.count else { return .result() }
+        let target = max(exercise.sets[nextSetIdx].reps, 1)
+        
+        let holdStart = Date().addingTimeInterval(Self.leadInSeconds)
+        let holdEnd = holdStart.addingTimeInterval(TimeInterval(target))
+        
+        var contentState = WorkoutActivityAttributes.ContentState(
+            exerciseName: exercise.name,
+            currentSet: nextSetIdx + 1,
+            totalSets: exercise.sets.count,
+            nextWeight: exercise.sets[nextSetIdx].weight,
+            nextReps: target,
+            isBodyweight: exercise.isBodyweight,
+            restTimerEnd: nil,
+            isResting: false,
+            workoutName: state.workoutName,
+            totalExercises: state.exercises.count,
+            completedExercises: state.totalCompletedExercises,
+            workoutStartTime: state.workoutStartTime,
+            amountSuffix: exercise.amountSuffix
+        )
+        contentState.setTimerStart = holdStart
+        contentState.setTimerEnd = holdEnd
+        
+        let content = ActivityContent(state: contentState, staleDate: holdEnd)
+        for activity in Activity<WorkoutActivityAttributes>.activities {
+            await activity.update(content)
+        }
+        // Buzz at zero even if the app never gets to run its own timer
+        TimedSetAlert.schedule(exerciseName: exercise.name, setNumber: nextSetIdx + 1, seconds: target, at: holdEnd)
+        await notifyApp(.lockScreenStartTimedSet)
+        
+        return .result()
+    }
+}
+
+// MARK: - Cancel Timed Set
+
+struct CancelTimedSetIntent: LiveActivityIntent {
+    
+    static var title: LocalizedStringResource = "Cancel Timed Set"
+    static var description: IntentDescription = "Stops the countdown without logging the set"
+    
+    func perform() async throws -> some IntentResult {
+        for activity in Activity<WorkoutActivityAttributes>.activities {
+            var contentState = activity.content.state
+            contentState.setTimerStart = nil
+            contentState.setTimerEnd = nil
+            await activity.update(ActivityContent(state: contentState, staleDate: nil))
+        }
+        TimedSetAlert.cancel()
+        await notifyApp(.lockScreenStopTimedSet)
         return .result()
     }
 }
@@ -378,7 +515,7 @@ private func refreshActivity(state: SharedWorkoutState) async {
         amountSuffix: exercise.amountSuffix
     )
     
-    let content = ActivityContent(state: contentState, staleDate: nil)
+    let content = ActivityContent(state: contentState, staleDate: currentIsResting ? currentRestEnd : nil)
     for activity in Activity<WorkoutActivityAttributes>.activities {
         await activity.update(content)
     }
