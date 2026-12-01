@@ -6,8 +6,12 @@ struct CardioSessionDetailView: View {
     let userAge: Int
     let restingHR: Double?
 
-    private var activityType: CardioActivityType {
-        CardioActivityType(rawValue: session.sessionType) ?? .generalCardio
+    @Environment(\.unitFormatter) private var unitFormatter
+    @Query(sort: \CardioSession.date, order: .reverse) private var allSessions: [CardioSession]
+    @State private var showingEdit = false
+
+    private var previousSession: CardioSession? {
+        CardioMileage.previous(of: session, in: allSessions)
     }
 
     private var zones: HeartRateZones {
@@ -23,6 +27,11 @@ struct CardioSessionDetailView: View {
                 VStack(spacing: 24) {
                     // Header
                     headerSection
+
+                    // Same activity, last time
+                    if let previous = previousSession {
+                        CardioComparisonPanel(session: session, previous: previous)
+                    }
 
                     // Coaching Feedback
                     if let feedback = session.coachingFeedback, !feedback.isEmpty {
@@ -55,8 +64,17 @@ struct CardioSessionDetailView: View {
                 .padding(24)
             }
         }
-        .navigationTitle(activityType.rawValue)
+        .navigationTitle(session.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("Edit") { showingEdit = true }
+                    .foregroundColor(.atlasPrimary)
+            }
+        }
+        .sheet(isPresented: $showingEdit) {
+            CardioSessionEditSheet(session: session)
+        }
     }
 
     // MARK: - Header
@@ -65,7 +83,7 @@ struct CardioSessionDetailView: View {
         VStack(spacing: 16) {
             // Icon and type
             HStack(spacing: 12) {
-                Image(systemName: activityType.icon)
+                Image(systemName: session.displayIcon)
                     .font(.system(size: 24))
                     .foregroundColor(.atlasPrimary)
                     .frame(width: 48, height: 48)
@@ -73,9 +91,21 @@ struct CardioSessionDetailView: View {
                     .cornerRadius(12)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(activityType.rawValue)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.atlasText)
+                    HStack(spacing: 8) {
+                        Text(session.displayTitle)
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundColor(.atlasText)
+
+                        if session.modality != .other, let effort = session.effortLabel {
+                            Text(effort.uppercased())
+                                .font(.system(size: 10, weight: .semibold))
+                                .tracking(0.8)
+                                .foregroundColor(.atlasTextMuted)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.steadyHairline, lineWidth: 1))
+                        }
+                    }
 
                     Text(session.date.formatted(date: .abbreviated, time: .shortened))
                         .font(.system(size: 14))
@@ -96,15 +126,22 @@ struct CardioSessionDetailView: View {
 
             // Stats grid
             HStack(spacing: 12) {
-                statCard(value: "\(session.duration)", label: "Minutes")
+                if session.hasDistance {
+                    statCard(value: unitFormatter.distanceNumber(session.miles), label: unitFormatter.system == .imperial ? "Miles" : "Km")
+                }
+                statCard(value: timeText, label: session.elapsedSeconds > 0 ? "Time" : "Minutes")
+                if session.hasDistance {
+                    if session.modality.usesPace, let pace = session.paceMinPerMile {
+                        statCard(value: CardioFormat.clock(minutes: unitFormatter.paceDisplay(pace)), label: "Pace \(unitFormatter.paceUnit)")
+                    } else if let speed = session.speedMph {
+                        statCard(value: String(format: "%.1f", unitFormatter.speedDisplay(speed)), label: unitFormatter.speedUnit)
+                    }
+                }
                 if let avgHR = session.avgHeartRate {
                     statCard(value: "\(Int(avgHR))", label: "Avg BPM")
                 }
-                if let maxHR = session.maxHeartRate {
+                if !session.hasDistance, let maxHR = session.maxHeartRate {
                     statCard(value: "\(Int(maxHR))", label: "Max BPM")
-                }
-                if let distance = session.distance, distance > 0 {
-                    statCard(value: String(format: "%.1f", distance), label: "Miles")
                 }
             }
 
@@ -119,11 +156,23 @@ struct CardioSessionDetailView: View {
         .cornerRadius(16)
     }
 
+    /// "42:10" when exact seconds are known, else whole minutes
+    private var timeText: String {
+        guard session.elapsedSeconds > 0 else { return "\(session.duration)" }
+        let total = Int(session.elapsedSeconds.rounded())
+        if total >= 3600 {
+            return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+        }
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
     private func statCard(value: String, label: String) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 22, weight: .semibold).monospacedDigit())
                 .foregroundColor(.atlasText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
 
             Text(label)
                 .font(.system(size: 11))
