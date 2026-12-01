@@ -2446,7 +2446,6 @@ final class SetTimer: ObservableObject {
     private var ticker: Timer?
     private var isFinished = false
     private var lastCueSecond: Int?
-    private let notificationID = "set-timer-\(UUID().uuidString)"
     private let backgroundManager = BackgroundTimerManager.shared
     
     init(exerciseID: UUID, exerciseName: String, setIndex: Int, targetSeconds: Int) {
@@ -2533,10 +2532,7 @@ final class SetTimer: ObservableObject {
     private func finish(seconds: Int) {
         isFinished = true
         teardown()
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        if UIApplication.shared.applicationState == .active {
-            AudioServicesPlaySystemSound(1007)
-        }
+        Self.timeUpAlert()
         let handler = onFinish
         onFinish = nil
         handler?(seconds)
@@ -2546,7 +2542,19 @@ final class SetTimer: ObservableObject {
         ticker?.invalidate()
         ticker = nil
         backgroundManager.allowScreenSleep()
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID])
+        TimedSetAlert.cancel()
+    }
+    
+    /// Time's up: three long vibrations plus a chime, strong enough to feel
+    /// through a pocket mid-carry. Vibrates even with the ringer on silent.
+    static func timeUpAlert() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        AudioServicesPlaySystemSound(1007)
+        for delay in [0.0, 0.7, 1.4] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            }
+        }
     }
     
     private func scheduleNotification() {
@@ -2555,13 +2563,9 @@ final class SetTimer: ObservableObject {
                 UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
             }
         }
-        let content = UNMutableNotificationContent()
-        content.title = "Time"
-        content.body = "\(exerciseName), set \(setIndex + 1): \(SetFormat.duration(targetSeconds)) done."
-        content.sound = .default
-        let interval = max(holdEnd.timeIntervalSinceNow, 1)
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notificationID, content: content, trigger: trigger))
+        // Fires with sound and vibration if the phone is locked or the app is
+        // suspended when the hold ends; the in-app alert covers the rest.
+        TimedSetAlert.schedule(exerciseName: exerciseName, setNumber: setIndex + 1, seconds: targetSeconds, at: holdEnd)
     }
     
     deinit {

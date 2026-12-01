@@ -8,6 +8,42 @@
 import AppIntents
 import ActivityKit
 import Foundation
+import UserNotifications
+
+// MARK: - Timed set alert
+//
+// One notification for "time's up" on a plank or carry, scheduled at the end of
+// the hold so it buzzes and sounds even with the phone locked in a pocket.
+// The app's timer and the lock screen Start button share one identifier, so
+// starting from either place replaces it instead of alerting twice.
+
+enum TimedSetAlert {
+    static let identifier = "steady-set-timer"
+    
+    static func schedule(exerciseName: String, setNumber: Int, seconds: Int, at end: Date) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        
+        let content = UNMutableNotificationContent()
+        content.title = "Time"
+        content.body = "\(exerciseName), set \(setNumber): \(durationText(seconds)) done."
+        content.sound = .default
+        content.interruptionLevel = .active
+        
+        let interval = max(end.timeIntervalSinceNow, 1)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+    }
+    
+    static func cancel() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+    }
+    
+    /// "45s" under a minute, "1:30" from a minute up.
+    private static func durationText(_ seconds: Int) -> String {
+        seconds < 60 ? "\(max(seconds, 0))s" : String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
 
 // MARK: - Lock screen → app signals
 //
@@ -65,7 +101,8 @@ struct LogSetIntent: LiveActivityIntent {
         if allExercisesDone {
             SharedWorkoutStore.save(state)
             await updateActivity(state: state, restEnd: nil, workoutComplete: true)
-            await notifyApp(.lockScreenStopTimedSet)
+            TimedSetAlert.cancel()
+        await notifyApp(.lockScreenStopTimedSet)
             return .result()
         }
         
@@ -79,6 +116,7 @@ struct LogSetIntent: LiveActivityIntent {
         
         SharedWorkoutStore.save(state)
         await updateActivity(state: state, restEnd: restEnd, workoutComplete: false)
+        TimedSetAlert.cancel()
         await notifyApp(.lockScreenStopTimedSet)
         
         return .result()
@@ -314,6 +352,8 @@ struct StartTimedSetIntent: LiveActivityIntent {
         for activity in Activity<WorkoutActivityAttributes>.activities {
             await activity.update(content)
         }
+        // Buzz at zero even if the app never gets to run its own timer
+        TimedSetAlert.schedule(exerciseName: exercise.name, setNumber: nextSetIdx + 1, seconds: target, at: holdEnd)
         await notifyApp(.lockScreenStartTimedSet)
         
         return .result()
@@ -334,6 +374,7 @@ struct CancelTimedSetIntent: LiveActivityIntent {
             contentState.setTimerEnd = nil
             await activity.update(ActivityContent(state: contentState, staleDate: nil))
         }
+        TimedSetAlert.cancel()
         await notifyApp(.lockScreenStopTimedSet)
         return .result()
     }
