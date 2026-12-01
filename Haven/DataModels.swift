@@ -564,6 +564,10 @@ class CardioSession {
     var importedFromHealthKit: Bool = false
     var healthKitWorkoutID: String?            // Prevent duplicate imports
 
+    // Mileage (see CardioMileage.swift)
+    var activityRaw: String = ""               // CardioModality raw value: run, bike, walk… "" = not yet classified
+    var elapsedSeconds: Double = 0             // Exact duration for pace; 0 = only whole minutes known
+
     // Zone breakdown (seconds in each zone)
     var zone1Seconds: Double?
     var zone2Seconds: Double?

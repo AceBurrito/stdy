@@ -69,6 +69,11 @@ struct CardioTrackingView: View {
                 ScrollView {
                     VStack(spacing: 24) {
                         weeklySummarySection
+                        CardioMileageSection(
+                            sessions: cardioSessions,
+                            userAge: userProfile?.age ?? 30,
+                            restingHR: latestRHR
+                        )
                         heartRateZonesSection
                         recentSessionsSection
                         Spacer()
@@ -93,6 +98,10 @@ struct CardioTrackingView: View {
                     restingHR: latestRHR
                 )
             }
+        }
+        .task {
+            // Give older sessions an activity (run, bike…) and exact duration for mileage and pace
+            await CardioMileageBackfill.run(modelContext: modelContext)
         }
         .sheet(isPresented: $showingManualLog) {
             ManualCardioLogView()
@@ -176,7 +185,8 @@ struct CardioTrackingView: View {
 
             // Total minutes subtitle
             if totalMinutesThisWeek > 0 {
-                Text("\(totalMinutesThisWeek) total minutes")
+                let miles = CardioMileage.miles(sessionsThisWeek)
+                Text(miles > 0 ? "\(totalMinutesThisWeek) total minutes · \(unitFormatter.distanceShort(miles))" : "\(totalMinutesThisWeek) total minutes")
                     .font(.system(size: 12))
                     .foregroundColor(.atlasTextMuted)
             }
@@ -267,10 +277,24 @@ struct CardioTrackingView: View {
 
     private var recentSessionsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("RECENT SESSIONS")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.atlasAccent)
-                .tracking(2)
+            HStack {
+                Text("RECENT SESSIONS")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.atlasAccent)
+                    .tracking(2)
+
+                Spacer()
+
+                if !cardioSessions.isEmpty {
+                    NavigationLink {
+                        AllCardioSessionsView(userAge: userProfile?.age ?? 30, restingHR: latestRHR)
+                    } label: {
+                        Text("All \(cardioSessions.count)")
+                            .font(.system(size: 12))
+                            .foregroundColor(.atlasPrimary)
+                    }
+                }
+            }
 
             if cardioSessions.isEmpty {
                 Text("No sessions logged yet. Start tracking your cardio!")
@@ -368,15 +392,20 @@ struct CardioSessionRow: View {
     let restingHR: Double?
     var onDelete: (() -> Void)? = nil
 
-    private var activityType: CardioActivityType {
-        CardioActivityType(rawValue: session.sessionType) ?? .generalCardio
+    @Environment(\.unitFormatter) private var unitFormatter
+
+    /// "42 min · 8:15 /mi" under the distance
+    private var secondaryStats: String {
+        var parts = ["\(session.duration) min"]
+        if let pace = unitFormatter.paceOrSpeed(session) { parts.append(pace) }
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 // Activity icon
-                Image(systemName: activityType.icon)
+                Image(systemName: session.displayIcon)
                     .font(.system(size: 14))
                     .foregroundColor(.atlasPrimary)
                     .frame(width: 28, height: 28)
@@ -384,9 +413,21 @@ struct CardioSessionRow: View {
                     .cornerRadius(6)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.sessionType)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.atlasText)
+                    HStack(spacing: 6) {
+                        Text(session.displayTitle)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.atlasText)
+
+                        if session.modality != .other, let effort = session.effortLabel {
+                            Text(effort.uppercased())
+                                .font(.system(size: 9, weight: .semibold))
+                                .tracking(0.8)
+                                .foregroundColor(.atlasTextMuted)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.steadyHairline, lineWidth: 1))
+                        }
+                    }
 
                     Text(session.date.formatted(date: .abbreviated, time: .shortened))
                         .font(.system(size: 12))
@@ -396,14 +437,24 @@ struct CardioSessionRow: View {
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(session.duration) min")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.atlasText)
+                    if session.hasDistance {
+                        Text(unitFormatter.distanceShort(session.miles))
+                            .font(.system(size: 16, weight: .medium).monospacedDigit())
+                            .foregroundColor(.atlasText)
 
-                    if let avgHR = session.avgHeartRate {
-                        Text("\(Int(avgHR)) bpm")
-                            .font(.system(size: 12))
+                        Text(secondaryStats)
+                            .font(.system(size: 12).monospacedDigit())
                             .foregroundColor(.atlasTextMuted)
+                    } else {
+                        Text("\(session.duration) min")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.atlasText)
+
+                        if let avgHR = session.avgHeartRate {
+                            Text("\(Int(avgHR)) bpm")
+                                .font(.system(size: 12))
+                                .foregroundColor(.atlasTextMuted)
+                        }
                     }
                 }
 
@@ -472,11 +523,14 @@ struct CardioSessionRow: View {
 struct ManualCardioLogView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.unitFormatter) private var unitFormatter
     @Query private var profiles: [UserProfile]
     @Query(sort: \HealthMetrics.date, order: .reverse) private var healthMetrics: [HealthMetrics]
 
     @State private var sessionType = "Zone 2"
+    @State private var modality: CardioModality = .run
     @State private var duration = ""
+    @State private var distance = ""
     @State private var avgHeartRate = ""
     @State private var notes = ""
     @State private var targetHRMin: Int? = nil
@@ -530,6 +584,15 @@ struct ManualCardioLogView: View {
                             planInfoBanner
                         }
 
+                        // Activity
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Activity")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.atlasText)
+
+                            CardioModalityPicker(selection: $modality)
+                        }
+
                         // Session Type
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Session Type")
@@ -571,6 +634,20 @@ struct ManualCardioLogView: View {
 
                             TextField("e.g., 45", text: $duration)
                                 .keyboardType(.numberPad)
+                                .padding()
+                                .background(Color.white.opacity(0.1))
+                                .cornerRadius(12)
+                                .foregroundColor(.atlasText)
+                        }
+
+                        // Distance
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Distance (\(unitFormatter.distanceUnit), optional)")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.atlasText)
+
+                            TextField("e.g., 3.1", text: $distance)
+                                .keyboardType(.decimalPad)
                                 .padding()
                                 .background(Color.white.opacity(0.1))
                                 .cornerRadius(12)
@@ -680,6 +757,11 @@ struct ManualCardioLogView: View {
             }
             .onAppear {
                 loadFromTrainingPlan()
+            }
+            .onChange(of: sessionType) { _, newType in
+                // "Walk", "Cycle"… also name the activity
+                let inferred = CardioModality.inferred(fromSessionType: newType)
+                if inferred != .other { modality = inferred }
             }
             .alert("Import from Apple Health?", isPresented: $showingImportPrompt) {
                 Button("Import Workout") {
@@ -820,6 +902,12 @@ struct ManualCardioLogView: View {
         guard let durationValue = Int(duration) else { return }
 
         let session = CardioSession(date: Date(), duration: durationValue, sessionType: sessionType)
+        session.modality = modality
+        session.elapsedSeconds = Double(durationValue * 60)
+        let cleanedDistance = distance.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
+        if let value = Double(cleanedDistance), value > 0 {
+            session.distance = unitFormatter.toMiles(value)
+        }
         session.avgHeartRate = Double(avgHeartRate)
         session.notes = notes.isEmpty ? nil : notes
         session.userProfile = userProfile

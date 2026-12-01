@@ -340,6 +340,8 @@ struct CardioImportConfirmationView: View {
         session.distance = workout.distance
         session.importedFromHealthKit = true
         session.healthKitWorkoutID = workout.hkWorkout.uuid.uuidString
+        session.modality = CardioModality.from(hkType: workout.hkWorkout.workoutActivityType)
+        session.elapsedSeconds = workout.duration
         session.userProfile = userProfile
 
         // Populate analysis data
