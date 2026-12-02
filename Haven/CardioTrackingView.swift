@@ -140,7 +140,7 @@ struct CardioTrackingView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Color.atlasPrimary.opacity(0.1))
+                .background(Color.atlasCardDark)
                 .cornerRadius(12)
 
                 // VO2 Max Sessions
@@ -155,7 +155,7 @@ struct CardioTrackingView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Color.orange.opacity(0.1))
+                .background(Color.atlasCardDark)
                 .cornerRadius(12)
 
                 // Total Sessions / Minutes
@@ -170,7 +170,7 @@ struct CardioTrackingView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Color.white.opacity(0.05))
+                .background(Color.atlasCardDark)
                 .cornerRadius(12)
             }
 

@@ -39,7 +39,7 @@ enum RecoveryState: String, CaseIterable, Identifiable {
         case .readyToCrush: return .steadyGreen
         case .goodToGo: return .atlasPrimary
         case .manageIt: return .atlasAmber
-        case .recover: return .atlasAccent
+        case .recover: return .steadyRed
         }
     }
 

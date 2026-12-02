@@ -25,7 +25,7 @@ struct BodyTrendChart: View {
     private var tint: Color {
         switch metric {
         case .weight: return .atlasPrimary
-        case .bodyFat: return .atlasAccent
+        case .bodyFat: return .atlasTextMuted
         case .leanMass: return .steadyGreen
         }
     }
