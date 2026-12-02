@@ -236,7 +236,53 @@ enum MileageFilter: Hashable, Identifiable {
     }
 }
 
-// MARK: - Analytics
+// MARK: - Range
+
+/// Time window for the mileage chart. Short windows show days, medium show
+/// weeks, All shows months.
+enum MileageRange: String, CaseIterable, Identifiable {
+    case week, month, sixMonths, year, all
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .week: return "1W"
+        case .month: return "1M"
+        case .sixMonths: return "6M"
+        case .year: return "1Y"
+        case .all: return "All"
+        }
+    }
+
+    /// "last 7 days", "last 6 months", "all time"
+    var phrase: String {
+        switch self {
+        case .week: return "last 7 days"
+        case .month: return "last 30 days"
+        case .sixMonths: return "last 6 months"
+        case .year: return "last 12 months"
+        case .all: return "all time"
+        }
+    }
+
+    var bucket: Calendar.Component {
+        switch self {
+        case .week, .month: return .day
+        case .sixMonths, .year: return .weekOfYear
+        case .all: return .month
+        }
+    }
+}
+
+/// Distance in one day, week or month.
+struct CardioPeriodTotal: Identifiable {
+    var id: Date { start }
+    let start: Date
+    let miles: Double
+    let sessions: Int
+}
+
 
 struct ModalitySplit: Identifiable {
     var id: CardioModality { modality }
@@ -290,6 +336,56 @@ enum CardioMileage {
                 sessions: inWeek.count,
                 minutes: inWeek.reduce(0) { $0 + $1.duration }
             )
+        }
+    }
+
+    /// Totals for each day, week or month in the range, oldest first, ending with
+    /// the current (partial) period. All starts at the month of the first session.
+    static func periodTotals(sessions: [CardioSession], filter: MileageFilter, range: MileageRange, now: Date = Date()) -> [CardioPeriodTotal] {
+        let calendar = Calendar.current
+        let matching = sessions.filter { filter.matches($0) }
+
+        var starts: [Date] = []
+        switch range {
+        case .week, .month:
+            let today = calendar.startOfDay(for: now)
+            let days = range == .week ? 7 : 30
+            starts = (0..<days).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+        case .sixMonths, .year:
+            let thisWeek = weekStart(for: now)
+            let weeks = range == .sixMonths ? 26 : 52
+            starts = (0..<weeks).reversed().compactMap { calendar.date(byAdding: .day, value: -7 * $0, to: thisWeek) }
+        case .all:
+            guard let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) else { return [] }
+            let firstDate = matching.filter(\.hasDistance).map(\.date).min() ?? thisMonth
+            let firstMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: firstDate)) ?? thisMonth
+            // At least six months so a new log still reads as a chart
+            let earliest = min(firstMonth, calendar.date(byAdding: .month, value: -5, to: thisMonth) ?? thisMonth)
+            var month = earliest
+            while month <= thisMonth, starts.count < 240 {
+                starts.append(month)
+                guard let next = calendar.date(byAdding: .month, value: 1, to: month) else { break }
+                month = next
+            }
+        }
+
+        return starts.compactMap { start -> CardioPeriodTotal? in
+            guard let end = calendar.date(byAdding: range.bucket == .weekOfYear ? .day : range.bucket,
+                                          value: range.bucket == .weekOfYear ? 7 : 1, to: start) else { return nil }
+            let inPeriod = matching.filter { $0.date >= start && $0.date < end }
+            return CardioPeriodTotal(start: start, miles: miles(inPeriod), sessions: inPeriod.count)
+        }
+    }
+
+    /// Rolling 4-week average (miles) for each finished week among the last `weeks`
+    /// weeks, oldest first. The current week is left out so a half-done week
+    /// doesn't drag the line down.
+    static func rollingFourWeekAverage(sessions: [CardioSession], filter: MileageFilter, weeks: Int, now: Date = Date()) -> [(weekStart: Date, miles: Double)] {
+        let totals = weeklyTotals(sessions: sessions, weeks: weeks + 3, filter: filter, now: now)
+        guard totals.count >= 5 else { return [] }
+        return (3..<(totals.count - 1)).map { i in
+            let window = totals[(i - 3)...i]
+            return (totals[i].weekStart, window.reduce(0) { $0 + $1.miles } / 4)
         }
     }
 

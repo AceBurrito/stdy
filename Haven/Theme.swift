@@ -4,7 +4,7 @@
 // Principles:
 // - Flat graphite layers that differ clearly in tone. No glows, no decorative gradients.
 // - Large tabular numbers, small uppercase tracked labels.
-// - Color carries state and data only. Teal = primary, coral = accent/alert, amber = caution.
+// - Color carries state and data only. Limestone = primary, green = go/gain, ochre = caution, red = stop/alert.
 //
 // Legacy color names (atlas*) are kept on purpose: the brand rename is still TBD.
 
@@ -13,22 +13,24 @@ import SwiftUI
 // MARK: - Brand Colors
 
 extension Color {
-    // Palette (unchanged from Atlas)
-    static let atlasPrimary = Color(hex: "#5BA4A4")      // Teal
-    static let atlasAccent = Color(hex: "#E07856")       // Coral
-    static let atlasAmber = Color(hex: "#FFC26A")        // Amber
-    static let steadyGreen = Color(hex: "#7CC48A")       // "Ready to Crush" only
+    // Palette: Strata "limestone" direction (Dec 2026).
+    // Limestone is the brand and the action color. Every other hue is a flag.
+    static let atlasPrimary = Color(hex: "#EEEAE3")      // Limestone: actions, selection, neutral data, Good to Go
+    static let atlasAccent = Color(hex: "#EEEAE3")       // Was coral. Now limestone, so its old decorative uses go neutral
+    static let atlasAmber = Color(hex: "#E0A42F")        // Ochre: caution, Manage It, under minimum
+    static let steadyGreen = Color(hex: "#3FC48A")       // Malachite: Ready to Crush, PRs, gains
+    static let steadyRed = Color(hex: "#D2452F")         // Hematite: Recover, regressions, alerts
 
-    // Surfaces: three clearly separated graphite steps
-    static let atlasBackground = Color(hex: "#0F1011")   // Base (was #1C1C1E)
-    static let atlasCardDark = Color(hex: "#1D2023")     // Panel, a clear step up from base
-    static let steadyRaised = Color(hex: "#292D31")      // Raised control / selected row
+    // Surfaces: basalt base, two clearly separated steps above it
+    static let atlasBackground = Color(hex: "#0C0F14")   // Basalt
+    static let atlasCardDark = Color(hex: "#161B22")     // Panel
+    static let steadyRaised = Color(hex: "#222833")      // Raised control / selected row
     static let steadyHairline = Color.white.opacity(0.10)
 
     // Text
-    static let atlasText = Color(hex: "#F2F1EE")         // Warm white
-    static let atlasTextMuted = Color(hex: "#8E9093")
-    static let steadyTextFaint = Color(hex: "#5C5F63")
+    static let atlasText = Color(hex: "#EEEAE3")         // Limestone
+    static let atlasTextMuted = Color(hex: "#9A968F")
+    static let steadyTextFaint = Color(hex: "#66625C")
 }
 
 extension Color {
@@ -227,6 +229,8 @@ struct SteadySegmented<Option: Hashable>: View {
                         .padding(.vertical, 7)
                         .background(selection == option ? Color.steadyRaised : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        // The whole segment is tappable, not just the text
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
