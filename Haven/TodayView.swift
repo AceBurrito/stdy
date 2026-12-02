@@ -220,7 +220,7 @@ struct TodayView: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("\(recentPRCount)")
                         .font(SteadyType.metric(22))
-                        .foregroundColor(.atlasAccent)
+                        .foregroundColor(.steadyGreen)
                     Text(recentPRCount == 1 ? "PR this week" : "PRs this week")
                         .steadyLabel()
                 }

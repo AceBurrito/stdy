@@ -341,7 +341,7 @@ struct WorkoutSnapshotBuilder {
             return ExerciseSnapshot.ProgressionIndicator(
                 text: "▼",
                 weightDiff: nil,
-                color: .atlasAccent
+                color: .steadyRed
             )
         }
         

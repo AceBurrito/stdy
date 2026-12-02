@@ -276,7 +276,7 @@ struct ChangePlanView: View {
         switch trend {
         case .improving: return .atlasPrimary
         case .stalling: return .atlasAmber
-        case .declining: return .atlasAccent
+        case .declining: return .steadyRed
         case .insufficient: return .atlasTextMuted
         }
     }

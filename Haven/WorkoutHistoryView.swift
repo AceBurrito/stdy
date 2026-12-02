@@ -337,7 +337,7 @@ struct MuscleVolumeBar: View {
         case .none: return .steadyTextFaint
         case .under: return .atlasAmber
         case .met: return .atlasPrimary
-        case .high: return .atlasAccent
+        case .high: return .steadyRed
         }
     }
 

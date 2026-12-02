@@ -8,12 +8,12 @@
 import SwiftUI
 
 extension Color {
-    static let widgetTeal = Color(red: 0.357, green: 0.643, blue: 0.643)   // #5BA4A4
-    static let widgetCoral = Color(red: 0.878, green: 0.471, blue: 0.337)  // #E07856
-    static let widgetAmber = Color(red: 1.0, green: 0.761, blue: 0.416)    // #FFC26A
-    static let widgetGreen = Color(red: 0.486, green: 0.769, blue: 0.541)  // #7CC48A
-    static let widgetBackground = Color(red: 0.059, green: 0.063, blue: 0.067) // #0F1011
-    static let widgetMuted = Color(red: 0.557, green: 0.565, blue: 0.576)  // #8E9093
+    static let widgetTeal = Color(red: 0.933, green: 0.918, blue: 0.890)   // #EEEAE3 limestone (legacy name)
+    static let widgetCoral = Color(red: 0.824, green: 0.271, blue: 0.184)  // #D2452F hematite (legacy name)
+    static let widgetAmber = Color(red: 0.878, green: 0.643, blue: 0.184)  // #E0A42F ochre
+    static let widgetGreen = Color(red: 0.247, green: 0.769, blue: 0.541)  // #3FC48A malachite
+    static let widgetBackground = Color(red: 0.047, green: 0.059, blue: 0.078) // #0C0F14 basalt
+    static let widgetMuted = Color(red: 0.604, green: 0.588, blue: 0.561)  // #9A968F
     static let widgetHairline = Color.white.opacity(0.10)
 }
 

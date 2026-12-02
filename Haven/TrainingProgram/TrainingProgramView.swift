@@ -599,7 +599,7 @@ struct TrainingDayCard: View {
     private func colorForType(_ type: String) -> Color {
         switch type {
         case "strength": return .atlasPrimary
-        case "cardio", "run": return .atlasAccent
+        case "cardio", "run": return .atlasTextMuted
         case "bike": return .green
         case "swim": return .blue
         case "mobility": return .purple

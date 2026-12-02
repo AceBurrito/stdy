@@ -42,7 +42,7 @@ func zoneColor(_ zone: Int) -> Color {
     case 1: return Color(hex: "#4A9FD9")   // Cool blue
     case 2: return Color.atlasPrimary    // Teal (longevity zone)
     case 3: return Color(hex: "#F5C542")     // Amber/yellow
-    case 4: return Color.atlasAccent     // Coral/orange
+    case 4: return Color(hex: "#E07856")     // Coral/orange
     case 5: return Color(hex: "#E04848")     // Red
     default: return Color.gray
     }
