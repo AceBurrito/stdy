@@ -33,6 +33,11 @@ nonisolated struct WatchWorkoutSnapshot: Codable, Equatable, Sendable {
     var isComplete: Bool
     var workoutStart: Date?
     var usesMetric: Bool
+    /// Weight change per − / + press, in lbs (same as the lock screen).
+    var weightStep: Double? = nil
+    
+    /// Amount change per − / + press: 1 rep, or 5 seconds / yards / meters.
+    var amountStep: Int { amountSuffix == nil ? 1 : 5 }
 
     var isTimedSet: Bool { amountSuffix == "s" }
     var isRepBased: Bool { amountSuffix == nil }
@@ -58,7 +63,8 @@ nonisolated enum WatchCommand: String, Sendable {
     case addAmount         // +1 rep, or +5 s / +5 yd
     case subtractAmount
     case startHold         // start the countdown for a timed set
-    case cancelHold
+    case cancelHold        // stop without logging (during the get-ready lead-in)
+    case stopHold          // stop now and log the seconds held, like the phone's Stop
     case finishHold        // countdown hit zero on the watch: log it if the phone hasn't
 }
 

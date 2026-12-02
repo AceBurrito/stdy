@@ -111,7 +111,8 @@ final class WatchBridge: NSObject {
             totalExercises: state.totalExercises,
             isComplete: state.isWorkoutComplete,
             workoutStart: state.workoutStartTime,
-            usesMetric: usesMetric
+            usesMetric: usesMetric,
+            weightStep: SharedWorkoutStore.load()?.currentExercise?.weightIncrement
         )
     }
 
@@ -141,7 +142,33 @@ final class WatchBridge: NSObject {
 
     // MARK: - Watch → phone
 
+    /// Stop on the watch works like Stop in the app: log the seconds actually
+    /// held. Stopped during the get-ready lead-in, nothing was held: just cancel.
+    private func stopHoldAndLog() async {
+        guard let state = liveActivity?.content.state,
+              let holdStart = state.setTimerStart,
+              let holdEnd = state.setTimerEnd else { return }
+        let target = Int(holdEnd.timeIntervalSince(holdStart).rounded())
+        let held = min(Int(Date().timeIntervalSince(holdStart)), target)
+        guard held >= 1 else {
+            _ = try? await CancelTimedSetIntent().perform()
+            return
+        }
+        // Write the seconds held into the set, then log it the lock screen's way
+        if var shared = SharedWorkoutStore.load(),
+           shared.exercises.indices.contains(shared.currentExerciseIndex) {
+            let exIndex = shared.currentExerciseIndex
+            let setIndex = shared.exercises[exIndex].nextSetIndex
+            if setIndex < shared.exercises[exIndex].sets.count {
+                shared.exercises[exIndex].sets[setIndex].reps = held
+                SharedWorkoutStore.save(shared)
+            }
+        }
+        _ = try? await LogSetIntent().perform()
+    }
+    
     private func handle(_ command: WatchCommand) async {
+        print("⌚️ Watch command: \(command.rawValue)")
         switch command {
         case .sync:
             break
@@ -161,6 +188,8 @@ final class WatchBridge: NSObject {
             _ = try? await StartTimedSetIntent().perform()
         case .cancelHold:
             _ = try? await CancelTimedSetIntent().perform()
+        case .stopHold:
+            await stopHoldAndLog()
         case .finishHold:
             // The open workout log logs a hold itself at zero, which clears the
             // countdown. Only log here if the countdown is still showing,
@@ -209,6 +238,15 @@ extension WatchBridge: WCSessionDelegate {
         }
     }
 
+    /// Commands queued while the phone wasn't reachable.
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard let raw = userInfo[WatchMessage.commandKey] as? String,
+              let command = WatchCommand(rawValue: raw) else { return }
+        Task { @MainActor in
+            await self.handle(command)
+        }
+    }
+    
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         guard let raw = message[WatchMessage.commandKey] as? String,
               let command = WatchCommand(rawValue: raw) else { return }

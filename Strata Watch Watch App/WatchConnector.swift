@@ -38,27 +38,41 @@ final class WatchConnector: NSObject, ObservableObject {
 
     func send(_ command: WatchCommand) {
         guard let session, session.activationState == .activated else {
-            problem = "Not connected to iPhone"
-            return
-        }
-        guard session.isReachable else {
-            problem = "iPhone not reachable"
+            report("Not connected to iPhone")
             return
         }
         problem = nil
         applyOptimistically(command)
-
+        
         let message: [String: Any] = [WatchMessage.commandKey: command.rawValue]
+        guard session.isReachable else {
+            // Queue it: the phone runs it as soon as it can
+            session.transferUserInfo(message)
+            report("iPhone not reachable. Sent when it reconnects.")
+            return
+        }
         let onReply: @Sendable ([String: Any]) -> Void = { reply in
             guard let update = WatchMessage.snapshot(from: reply) else { return }
             Task { @MainActor in WatchConnector.shared.apply(update) }
         }
-        let onError: @Sendable (Error) -> Void = { _ in
-            Task { @MainActor in WatchConnector.shared.problem = "iPhone didn't answer" }
+        let onError: @Sendable (Error) -> Void = { error in
+            let text = (error as NSError).localizedDescription
+            Task { @MainActor in WatchConnector.shared.report("iPhone didn't answer: \(text)") }
         }
         session.sendMessage(message, replyHandler: onReply, errorHandler: onError)
     }
-
+    
+    /// Shown at the top of the screen for a few seconds.
+    private func report(_ text: String) {
+        print("⌚️ \(text)")
+        problem = text
+        let shown = text
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if self.problem == shown { self.problem = nil }
+        }
+    }
+    
     /// Ask for the current state (on launch and when coming back to the screen).
     func refresh() {
         guard let session, session.activationState == .activated else { return }
@@ -77,7 +91,17 @@ final class WatchConnector: NSObject, ObservableObject {
         switch command {
         case .skipRest:
             current.restEnd = nil
-        case .cancelHold:
+        case .addAmount:
+            current.amount += current.amountStep
+        case .subtractAmount:
+            current.amount = max(0, current.amount - current.amountStep)
+        case .addWeight:
+            guard let step = current.weightStep else { return }
+            current.weight = (current.weight ?? 0) + step
+        case .subtractWeight:
+            guard let step = current.weightStep else { return }
+            current.weight = max(0, (current.weight ?? 0) - step)
+        case .cancelHold, .stopHold:
             current.holdStart = nil
             current.holdEnd = nil
         default:

@@ -19,6 +19,18 @@ struct ContentView: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             screen(at: context.date)
         }
+        .overlay(alignment: .top) {
+            if let problem = connector.problem {
+                Text(problem)
+                    .font(.system(size: 12, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
+                    .background(WatchTheme.coral, in: RoundedRectangle(cornerRadius: 8))
+                    .foregroundStyle(.black)
+            }
+        }
         .onAppear { connector.refresh() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { connector.refresh() }
@@ -35,7 +47,7 @@ struct ContentView: View {
             } else if let restEnd = snapshot.restEnd, restEnd > now {
                 RestView(snapshot: snapshot, restEnd: restEnd, now: now, heartRate: workout.heartRate, send: connector.send)
             } else {
-                SetView(snapshot: snapshot, heartRate: workout.heartRate, problem: connector.problem, send: connector.send)
+                SetView(snapshot: snapshot, heartRate: workout.heartRate, send: connector.send)
             }
         } else {
             IdleView(sessionRunning: workout.isRunning, onEnd: workout.end)
@@ -111,23 +123,24 @@ enum WatchFormat {
 private struct SetView: View {
     let snapshot: WatchWorkoutSnapshot
     let heartRate: Int?
-    let problem: String?
     let send: (WatchCommand) -> Void
-
+    
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Set \(snapshot.currentSet) of \(snapshot.totalSets)").watchLabel()
-                    Spacer()
-                    HeartRateLabel(bpm: heartRate)
+            VStack(spacing: 8) {
+                VStack(spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("Set \(snapshot.currentSet) of \(snapshot.totalSets)").watchLabel()
+                        HeartRateLabel(bpm: heartRate)
+                    }
+                    Text(snapshot.exerciseName)
+                        .font(.system(size: 17, weight: .bold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                 }
-
-                Text(snapshot.exerciseName)
-                    .font(.system(size: 17, weight: .bold))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-
+                .frame(maxWidth: .infinity)
+                
                 if !snapshot.isBodyweight {
                     StepperRow(
                         value: WatchFormat.weight(snapshot.weight, metric: snapshot.usesMetric),
@@ -135,13 +148,13 @@ private struct SetView: View {
                         onPlus: { send(.addWeight) }
                     )
                 }
-
+                
                 StepperRow(
                     value: WatchFormat.amount(snapshot),
                     onMinus: { send(.subtractAmount) },
                     onPlus: { send(.addAmount) }
                 )
-
+                
                 if snapshot.isTimedSet {
                     Button {
                         send(.startHold)
@@ -150,8 +163,8 @@ private struct SetView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .frame(maxWidth: .infinity)
                     }
-                    .tint(WatchTheme.teal)
                     .buttonStyle(.borderedProminent)
+                    .tint(WatchTheme.teal)
                 } else {
                     Button {
                         send(.logSet)
@@ -160,16 +173,11 @@ private struct SetView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .frame(maxWidth: .infinity)
                     }
-                    .tint(WatchTheme.teal)
                     .buttonStyle(.borderedProminent)
-                }
-
-                if let problem {
-                    Text(problem)
-                        .font(.system(size: 12))
-                        .foregroundStyle(WatchTheme.coral)
+                    .tint(WatchTheme.teal)
                 }
             }
+            .padding(.horizontal, 2)
         }
     }
 }
@@ -217,9 +225,8 @@ private struct RestView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack {
+            HStack(spacing: 6) {
                 Text("Rest").watchLabel()
-                Spacer()
                 HeartRateLabel(bpm: heartRate)
             }
 
@@ -266,7 +273,6 @@ private struct HoldView: View {
     var body: some View {
         VStack(spacing: 6) {
             Text(gettingReady ? "Get ready" : "Hold").watchLabel()
-                .frame(maxWidth: .infinity, alignment: .leading)
 
             if gettingReady {
                 Text("\(WatchFormat.secondsLeft(until: holdStart, from: now))")
@@ -291,9 +297,10 @@ private struct HoldView: View {
             Spacer(minLength: 0)
 
             Button {
-                send(.cancelHold)
+                // Like Stop in the app: log the seconds held. Nothing held yet: just cancel.
+                send(gettingReady ? .cancelHold : .stopHold)
             } label: {
-                Label("Stop", systemImage: "stop.fill")
+                Label(gettingReady ? "Cancel" : "Stop & Log", systemImage: "stop.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .frame(maxWidth: .infinity)
             }
