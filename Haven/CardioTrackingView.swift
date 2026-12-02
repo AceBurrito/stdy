@@ -9,6 +9,7 @@ struct CardioTrackingView: View {
     @Query(sort: \HealthMetrics.date, order: .reverse) private var healthMetrics: [HealthMetrics]
 
     @State private var showingManualLog = false
+    @State private var showingZones = false
     @State private var sessionToDelete: CardioSession? = nil
     @State private var showDeleteConfirmation = false
     @State private var selectedCardioSession: CardioSession? = nil
@@ -74,7 +75,6 @@ struct CardioTrackingView: View {
                             userAge: userProfile?.age ?? 30,
                             restingHR: latestRHR
                         )
-                        heartRateZonesSection
                         recentSessionsSection
                         Spacer()
                     }
@@ -105,6 +105,24 @@ struct CardioTrackingView: View {
         }
         .sheet(isPresented: $showingManualLog) {
             ManualCardioLogView()
+        }
+        .sheet(isPresented: $showingZones) {
+            NavigationStack {
+                ScrollView {
+                    heartRateZonesSection
+                        .padding(24)
+                }
+                .background(Color.atlasBackground.ignoresSafeArea())
+                .navigationTitle("Heart Rate Zones")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingZones = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .confirmationDialog(
             "Delete Session?",
@@ -149,7 +167,7 @@ struct CardioTrackingView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Color.atlasPrimary.opacity(0.1))
+                .background(Color.atlasCardDark)
                 .cornerRadius(12)
 
                 // VO2 Max Sessions
@@ -164,7 +182,7 @@ struct CardioTrackingView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Color.orange.opacity(0.1))
+                .background(Color.atlasCardDark)
                 .cornerRadius(12)
 
                 // Total Sessions / Minutes
@@ -179,7 +197,7 @@ struct CardioTrackingView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Color.white.opacity(0.05))
+                .background(Color.atlasCardDark)
                 .cornerRadius(12)
             }
 
@@ -205,10 +223,53 @@ struct CardioTrackingView: View {
                 }
                 .padding(.top, 4)
             }
+
+            zonesButton
+                .padding(.top, 4)
         }
     }
 
     // MARK: - Heart Rate Zones
+
+    /// Up near the top of the tab: Zone 2 range at a glance, taps open the full chart.
+    private var zonesButton: some View {
+        Button { showingZones = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "heart.text.square")
+                    .font(.system(size: 22, weight: .regular))
+                    .foregroundColor(.atlasText)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your heart rate zones")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.atlasText)
+                    Text(zonesTeaser)
+                        .font(SteadyType.caption)
+                        .foregroundColor(.atlasTextMuted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.atlasTextMuted)
+            }
+            .padding(14)
+            .background(Color.atlasCardDark)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.steadyHairline, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var zonesTeaser: String {
+        guard let age = userProfile?.age else { return "Add your age in Profile to set them" }
+        let z2 = CardioZoneCalculator.calculateZones(age: age, restingHR: latestRHR).zone2
+        return "Zone 2: \(z2.min)–\(z2.max) bpm · \(latestRHR != nil ? "personalized" : "estimated")"
+    }
 
     private var heartRateZonesSection: some View {
         VStack(alignment: .leading, spacing: 16) {

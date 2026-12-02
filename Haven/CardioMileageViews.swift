@@ -75,13 +75,6 @@ struct CardioMileageSection: View {
         let thisWeek = weeks.last
         let lastWeek = weeks.count >= 2 ? weeks[weeks.count - 2] : nil
         let average = CardioMileage.averageOfFinishedWeeks(weeks)
-        let bars = weeks.enumerated().map { index, week in
-            SteadyBarChart.Bar(
-                date: week.weekStart,
-                value: unitFormatter.distanceDisplay(week.miles),
-                isPartial: index == weeks.count - 1
-            )
-        }
         let splits = CardioMileage.splits(sessions: sessions)
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -109,15 +102,9 @@ struct CardioMileageSection: View {
                 )
             }
 
-            SteadyBarChart(
-                bars: bars,
-                target: average.map { unitFormatter.distanceDisplay($0) }
-            )
+            Rectangle().fill(Color.steadyHairline).frame(height: 1)
 
-            Text("\(unitWord) per week, Monday to Sunday. The dashed line is your 4-week average. This week is lighter until it's done.")
-                .font(.system(size: 12))
-                .foregroundColor(.steadyTextFaint)
-                .fixedSize(horizontal: false, vertical: true)
+            MileageRangeChart(sessions: sessions, filter: activeFilter)
 
             if activeFilter == .all {
                 if !splits.isEmpty {
@@ -187,6 +174,88 @@ struct CardioMileageSection: View {
                 .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Mileage Range Chart
+
+/// Distance over a chosen window: total for the range up top, bars per day,
+/// week or month, and the rolling 4-week average as a line on weekly views.
+/// Tap a bar for its exact distance.
+struct MileageRangeChart: View {
+    let sessions: [CardioSession]
+    let filter: MileageFilter
+
+    @Environment(\.unitFormatter) private var unitFormatter
+    @State private var range: MileageRange = .sixMonths
+
+    private var unitWord: String {
+        unitFormatter.system == .imperial ? "miles" : "kilometers"
+    }
+
+    private func distanceText(_ value: Double) -> String {
+        String(format: "%.1f %@", value, unitFormatter.distanceUnit)
+    }
+
+    private var footnote: String {
+        switch range.bucket {
+        case .day:
+            return "\(unitWord.capitalized) per day. Tap a bar for details."
+        case .month:
+            return "\(unitWord.capitalized) per month. This month is lighter until it's done. Tap a bar for details."
+        default:
+            return "\(unitWord.capitalized) per week, Monday to Sunday. The line is your rolling 4-week average. Tap a bar for details."
+        }
+    }
+
+    var body: some View {
+        let periods = CardioMileage.periodTotals(sessions: sessions, filter: filter, range: range)
+        let total = periods.reduce(0) { $0 + $1.miles }
+        let count = periods.reduce(0) { $0 + $1.sessions }
+        let bars = periods.enumerated().map { index, period in
+            SteadyBarChart.Bar(
+                date: period.start,
+                value: unitFormatter.distanceDisplay(period.miles),
+                isPartial: range.bucket != .day && index == periods.count - 1,
+                detail: "\(period.sessions) session\(period.sessions == 1 ? "" : "s")"
+            )
+        }
+        let rolling: [SteadyChartPoint] = range.bucket == .weekOfYear
+            ? CardioMileage.rollingFourWeekAverage(sessions: sessions, filter: filter, weeks: periods.count)
+                .map { SteadyChartPoint(date: $0.weekStart, value: unitFormatter.distanceDisplay($0.miles)) }
+            : []
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(unitFormatter.distanceNumber(total))
+                    .font(SteadyType.metric(22))
+                    .foregroundColor(.atlasText)
+                Text(unitFormatter.distanceUnit)
+                    .font(SteadyType.caption)
+                    .foregroundColor(.atlasTextMuted)
+                Spacer()
+                Text("\(count) session\(count == 1 ? "" : "s") · \(range.phrase)")
+                    .font(SteadyType.caption)
+                    .foregroundColor(.atlasTextMuted)
+            }
+
+            SteadyBarChart(
+                bars: bars,
+                height: 150,
+                unit: range.bucket,
+                line: rolling,
+                lineLabel: "4-wk avg",
+                selectable: true,
+                valueFormat: distanceText
+            )
+
+            SteadySegmented(options: MileageRange.allCases, selection: $range) { $0.title }
+
+            Text(footnote)
+                .font(SteadyType.caption)
+                .foregroundColor(.steadyTextFaint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -332,30 +401,19 @@ struct CardioActivityDetailView: View {
     // MARK: Weekly bars
 
     private var weeklyPanel: some View {
-        let weeks = CardioMileage.weeklyTotals(sessions: allSessions, weeks: 12, filter: .modality(modality))
-        let average = CardioMileage.averageOfFinishedWeeks(weeks)
-        let bars = weeks.enumerated().map { index, week in
-            SteadyBarChart.Bar(
-                date: week.weekStart,
-                value: unitFormatter.distanceDisplay(week.miles),
-                isPartial: index == weeks.count - 1
-            )
-        }
+        let weeks = CardioMileage.weeklyTotals(sessions: allSessions, weeks: 2, filter: .modality(modality))
         let minutes = weeks.last?.minutes ?? 0
         let count = weeks.last?.sessions ?? 0
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Weekly distance").steadySectionHeader()
+                Text("Distance").steadySectionHeader()
                 Spacer()
                 Text("\(count) session\(count == 1 ? "" : "s") · \(CardioFormat.duration(minutes: minutes)) this wk")
                     .font(SteadyType.caption)
                     .foregroundColor(.atlasTextMuted)
             }
-            SteadyBarChart(bars: bars, target: average.map { unitFormatter.distanceDisplay($0) })
-            Text("Last 12 weeks, in \(unitFormatter.distanceUnit). The dashed line is your 4-week average.")
-                .font(SteadyType.caption)
-                .foregroundColor(.steadyTextFaint)
+            MileageRangeChart(sessions: allSessions, filter: .modality(modality))
         }
         .steadyPanel()
     }
