@@ -155,6 +155,8 @@ private struct SetView: View {
                     onPlus: { send(.addAmount) }
                 )
                 
+                Spacer(minLength: 6)
+                
                 if snapshot.isTimedSet {
                     Button {
                         send(.startHold)
@@ -186,31 +188,43 @@ private struct StepperRow: View {
     let value: String
     let onMinus: () -> Void
     let onPlus: () -> Void
-
+    
     var body: some View {
         HStack(spacing: 6) {
             Button(action: onMinus) {
                 Image(systemName: "minus")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 36, height: 32)
             }
-            .buttonStyle(.plain)
-            .background(WatchTheme.raised, in: RoundedRectangle(cornerRadius: 8))
-
+            .buttonStyle(StepButtonStyle())
+            
             Text(value)
                 .font(.system(size: 20, weight: .semibold).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity)
-
+            
             Button(action: onPlus) {
                 Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 36, height: 32)
             }
-            .buttonStyle(.plain)
-            .background(WatchTheme.raised, in: RoundedRectangle(cornerRadius: 8))
+            .buttonStyle(StepButtonStyle())
         }
+    }
+}
+
+/// − / + button. The whole square is the tap target. With a plain style only the
+/// glyph was tappable, and watchOS sent taps on the rest of the square to the
+/// nearest big button, which was Log Set.
+private struct StepButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 38)
+            .background(
+                WatchTheme.raised.opacity(configuration.isPressed ? 1 : 0.8),
+                in: RoundedRectangle(cornerRadius: 9)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 9))
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
     }
 }
 
