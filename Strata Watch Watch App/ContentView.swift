@@ -58,10 +58,10 @@ struct ContentView: View {
 // MARK: - Palette (matches the iPhone app)
 
 enum WatchTheme {
-    static let teal = Color(red: 0x5B / 255, green: 0xA4 / 255, blue: 0xA4 / 255)
-    static let coral = Color(red: 0xE0 / 255, green: 0x78 / 255, blue: 0x56 / 255)
-    static let amber = Color(red: 0xFF / 255, green: 0xC2 / 255, blue: 0x6A / 255)
-    static let raised = Color(red: 0x29 / 255, green: 0x2D / 255, blue: 0x31 / 255)
+    static let teal = Color(red: 0xEE / 255, green: 0xEA / 255, blue: 0xE3 / 255)   // limestone (legacy name)
+    static let coral = Color(red: 0xD2 / 255, green: 0x45 / 255, blue: 0x2F / 255)  // hematite (legacy name)
+    static let amber = Color(red: 0xE0 / 255, green: 0xA4 / 255, blue: 0x2F / 255)  // ochre
+    static let raised = Color(red: 0x22 / 255, green: 0x28 / 255, blue: 0x33 / 255)
     static let muted = Color.white.opacity(0.55)
 }
 
@@ -167,6 +167,7 @@ private struct SetView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(WatchTheme.teal)
+                    .foregroundStyle(.black)
                 } else {
                     Button {
                         send(.logSet)
@@ -177,6 +178,7 @@ private struct SetView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(WatchTheme.teal)
+                    .foregroundStyle(.black)
                 }
             }
             .padding(.horizontal, 2)
