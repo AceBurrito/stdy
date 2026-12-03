@@ -240,6 +240,11 @@ struct WorkoutLogView: View {
                 // FEAT-002: Start Apple Watch workout session
                 Task { await WorkoutSessionManager.shared.startWorkoutSession() }
             }
+            // Keep the lock screen and watch working on this screen's sets, so
+            // reorders, deletes, swaps and unchecked sets reach them too
+            .onChange(of: sharedStateSignature) { _, _ in
+                mirrorSharedState()
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 if (newPhase == .background || newPhase == .inactive) && hasLoggedData {
                     saveDraft()
@@ -354,12 +359,41 @@ struct WorkoutLogView: View {
         print("✅ Workout restored from draft")
     }
     
+    /// Changes whenever an exercise or set that the lock screen shows changes.
+    private var sharedStateSignature: String {
+        exercises.map { ex in
+            ex.name + ":" + ex.sets.map { set in
+                "\(set.isCompleted ? 1 : 0)/\(set.actualWeight ?? -1)/\(set.actualReps)"
+            }.joined(separator: ",")
+        }.joined(separator: ";")
+    }
+    
+    /// Rewrites the shared copy from this screen once the workout is live.
+    private func mirrorSharedState() {
+        guard workoutStartTime != nil else { return }
+        let current = SharedWorkoutStore.load()?.currentExercise?.name
+            .flatMap { name in exercises.contains { $0.name == name } ? name : nil }
+        let name = current
+            ?? exercises.first { ex in ex.sets.contains { !$0.isCompleted } }?.name
+            ?? exercises.last?.name
+        guard let name else { return }
+        saveSharedState(currentExerciseName: name)
+    }
+    
     private func syncFromSharedState() {
         guard let shared = SharedWorkoutStore.load() else { return }
         
-        // Sync sets logged from lock screen
-        for (exIdx, sharedEx) in shared.exercises.enumerated() {
-            guard exIdx < exercises.count else { continue }
+        // Only this workout's lock screen / watch state. A copy left over from an
+        // earlier workout would mark sets done with that workout's weights.
+        guard let viewStart = workoutStartTime,
+              let sharedStart = shared.workoutStartTime,
+              abs(viewStart.timeIntervalSince(sharedStart)) < 1 else { return }
+        
+        // Sync sets logged from the lock screen or watch. Match exercises by
+        // name, not position: after a reorder, delete or swap, positions no
+        // longer line up and sets would land on the wrong exercise.
+        for sharedEx in shared.exercises {
+            guard let exIdx = exercises.firstIndex(where: { $0.name == sharedEx.name }) else { continue }
             for (setIdx, sharedSet) in sharedEx.sets.enumerated() {
                 guard setIdx < exercises[exIdx].sets.count else { continue }
                 if sharedSet.isCompleted && !exercises[exIdx].sets[setIdx].isCompleted {
@@ -2293,7 +2327,7 @@ class RestTimer: ObservableObject {
         timer?.invalidate()
         timer = nil
         isRunning = false
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        SetTimer.timeUpAlert()
         
         if UIApplication.shared.applicationState != .active {
             sendCompletionNotification()
@@ -2545,14 +2579,16 @@ final class SetTimer: ObservableObject {
         TimedSetAlert.cancel()
     }
     
-    /// Time's up: three long vibrations plus a chime, strong enough to feel
-    /// through a pocket mid-carry. Vibrates even with the ringer on silent.
+    /// Time's up (hold or rest): four long vibrations with heavy taps between,
+    /// plus a chime. Strong enough to feel through a pocket mid-carry, and it
+    /// vibrates even with the ringer on silent.
     static func timeUpAlert() {
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
         AudioServicesPlaySystemSound(1007)
-        for delay in [0.0, 0.7, 1.4] {
+        for delay in [0.0, 0.6, 1.2, 1.8] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                 AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+                UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: 1.0)
             }
         }
     }

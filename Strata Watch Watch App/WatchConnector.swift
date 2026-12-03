@@ -158,7 +158,7 @@ final class WatchConnector: NSObject, ObservableObject {
                     WKInterfaceDevice.current().play(.start)
                 }
                 guard await Self.sleep(until: holdEnd) else { return }
-                WKInterfaceDevice.current().play(.success)
+                await Self.timeUpBuzz()
 
                 // The phone logs the hold at zero when its workout log is open.
                 // If it hasn't a moment later, ask it to.
@@ -170,11 +170,20 @@ final class WatchConnector: NSObject, ObservableObject {
         } else if let restEnd = key.restEnd, restEnd > Date() {
             alertTask = Task {
                 guard await Self.sleep(until: restEnd) else { return }
-                WKInterfaceDevice.current().play(.notification)
+                await Self.timeUpBuzz()
             }
         }
     }
 
+    /// Time's up (hold or rest): a long, strong pattern you can't miss mid-set.
+    private static func timeUpBuzz() async {
+        let pattern: [WKHapticType] = [.notification, .failure, .notification, .stop]
+        for (i, haptic) in pattern.enumerated() {
+            if i > 0 { try? await Task.sleep(for: .milliseconds(650)) }
+            WKInterfaceDevice.current().play(haptic)
+        }
+    }
+    
     /// false if cancelled.
     private static func sleep(until date: Date) async -> Bool {
         let interval = date.timeIntervalSinceNow
