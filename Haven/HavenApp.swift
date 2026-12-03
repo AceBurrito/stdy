@@ -40,6 +40,9 @@ struct havenApp: App {
         UINavigationBar.appearance().scrollEdgeAppearance = navBarAppearance
         UINavigationBar.appearance().compactAppearance = navBarAppearance
         UINavigationBar.appearance().overrideUserInterfaceStyle = .dark
+
+        // Apple Watch: connect early so the watch can wake the app with a button press
+        WatchBridge.shared.activate()
     }
 
     // MARK: - CloudKit-backed Model Container
@@ -143,6 +146,9 @@ struct RootView: View {
                     .task {
                         // BUG-015: Clean up any stale Live Activities from previous sessions
                         WorkoutLiveActivityManager.shared.cleanupStaleActivities()
+
+                        // Apple Watch shows weights in the same unit as the app
+                        WatchBridge.shared.usesMetric = unitFormatter.system == .metric
 
                         // Steady pivot: clear Atlas-era reminders and widget keys
                         NotificationManager.shared.removeLegacyReminders()
