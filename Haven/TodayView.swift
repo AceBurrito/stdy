@@ -102,6 +102,18 @@ struct TodayView: View {
         return DailyInsightsEngine.insights(input)
     }
 
+    /// The latest weekly review, for a few days after it goes out and until it's opened.
+    /// The cheap date check runs first so the full build only happens Sunday evening to Wednesday.
+    private var todaysWeeklyReview: WeeklyReview? {
+        _ = router.showWeeklyReview   // re-evaluate after the review sheet closes
+        guard WeeklyReviewStore.showsOnToday() else { return nil }
+        return WeeklyReview.build(WeeklyReview.Inputs(
+            sessions: allWorkoutSessions, cardio: allCardioSessions, metrics: allMetrics,
+            bodyEntries: bodyCompEntries, customExercises: customExercises,
+            profile: profiles.first, program: activePrograms.first, unitFormatter: unitFormatter
+        ))
+    }
+
     private var recentPRCount: Int {
         DataController(modelContext: modelContext).recentPRs(days: 7).count
     }
@@ -135,6 +147,12 @@ struct TodayView: View {
                         onStartWorkout: { showWorkoutLog = true },
                         onStartCardio: { showCardioLog = true }
                     )
+
+                    if let review = todaysWeeklyReview {
+                        WeeklyReviewTodayCard(review: review) {
+                            router.showWeeklyReview = true
+                        }
+                    }
 
                     let todaysInsights = insights
                     if !todaysInsights.isEmpty {

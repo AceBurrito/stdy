@@ -48,6 +48,9 @@ struct MainTabView: View {
                 .tag(AppTab.more.rawValue)
         }
         .tint(.atlasPrimary)
+        .sheet(isPresented: $router.showWeeklyReview) {
+            WeeklyReviewSheet()
+        }
         .onChange(of: router.selectedTab) { oldValue, newValue in
             if oldValue == AppTab.body.rawValue && newValue != AppTab.body.rawValue {
                 NotificationCenter.default.post(

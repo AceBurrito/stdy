@@ -12,6 +12,8 @@ import UserNotifications
 
 enum WeeklySummary {
     static let identifier = "steady_weekly_summary"
+    /// Tapping the notification opens the Weekly Review
+    static let deepLink = "atlas://weekly-review"
     static let enabledKey = "weeklySummaryEnabled"
     static let hour = 18
 
@@ -38,6 +40,7 @@ enum WeeklySummary {
             content.title = "Your training week"
             content.body = body
             content.sound = .default
+            content.userInfo = [NotificationTapHandler.deepLinkKey: WeeklySummary.deepLink]
 
             var components = DateComponents()
             components.weekday = 1          // Sunday
@@ -61,7 +64,7 @@ enum WeeklySummary {
         let calendar = Calendar.current
         let isSundayBeforeSend = calendar.component(.weekday, from: now) == 1 && calendar.component(.hour, from: now) < hour
         guard isSundayBeforeSend else {
-            return "See how the week went: sets per muscle, lift trends and your body trend."
+            return "Your weekly review is ready: volume vs. the last 10 weeks, new bests, muscle gaps and body trend."
         }
 
         let weekStart = MuscleVolume.weekStart(for: now)
@@ -83,6 +86,9 @@ enum WeeklySummary {
             parts.append("No strength sessions logged this week.")
         } else {
             parts.append("\(thisWeek.count) session\(thisWeek.count == 1 ? "" : "s"), \(sets) working sets.")
+            if let line = WeeklyReview.build(modelContext: modelContext, unitFormatter: unitFormatter, weekStart: weekStart, now: now)?.notificationLine {
+                parts.append(line)
+            }
         }
 
         let plan = PlanVolume.weeklySets(program: program, resolver: resolver)

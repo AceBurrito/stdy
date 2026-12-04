@@ -133,7 +133,18 @@ struct WorkoutHistoryView: View {
     private var weekPanel: some View {
         let s = weeklySummary
         return VStack(alignment: .leading, spacing: 14) {
-            Text("This week").steadySectionHeader()
+            HStack {
+                Text("This week").steadySectionHeader()
+                Spacer()
+                NavigationLink(destination: WeeklyReviewView()) {
+                    HStack(spacing: 4) {
+                        Text("Weekly review")
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                    }
+                    .font(SteadyType.caption)
+                    .foregroundColor(.atlasTextMuted)
+                }
+            }
             HStack(alignment: .top, spacing: 0) {
                 statColumn("Sessions", "\(s.sessionsCompleted)", "", delta(s.sessionsTrend))
                 divider

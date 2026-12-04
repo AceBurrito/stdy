@@ -1,13 +1,21 @@
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 @main
 struct havenApp: App {
 
     @StateObject private var purchaseManager = PurchaseManager.shared
-    @State private var router = NavigationRouter()
+    @State private var router: NavigationRouter
 
     init() {
+        // Notification taps route through the same router as deep links.
+        // The delegate has to be set before launch finishes to catch a cold-start tap.
+        let router = NavigationRouter()
+        _router = State(initialValue: router)
+        NotificationTapHandler.shared.router = router
+        UNUserNotificationCenter.current().delegate = NotificationTapHandler.shared
+
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
@@ -110,6 +118,8 @@ struct havenApp: App {
             router.selectedTab = AppTab.body.rawValue
         case "training":
             router.selectedTab = AppTab.more.rawValue
+        case "weekly-review":
+            router.showWeeklyReview = true
         default:
             // "today" and legacy Atlas links ("checkin", "habits")
             router.selectedTab = AppTab.today.rawValue
