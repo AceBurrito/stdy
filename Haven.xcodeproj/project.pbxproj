@@ -402,7 +402,7 @@
 				INFOPLIST_FILE = Haven/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = STDY;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Steadfast uses the camera to take progress photos for tracking your body composition journey.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "The camera takes progress photos and reads gym machine labels so you can add exercises. Labels are read on your phone and those photos aren't kept.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Steadfast uses Face ID to protect your body composition data.";
 				INFOPLIST_KEY_NSHealthClinicalHealthRecordsShareUsageDescription = "Health records are not used.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Reads sleep, HRV and resting heart rate to assess daily recovery, plus weight, body fat and workouts to track your training and body composition.";
@@ -446,7 +446,7 @@
 				INFOPLIST_FILE = Haven/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = STDY;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Steadfast uses the camera to take progress photos for tracking your body composition journey.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "The camera takes progress photos and reads gym machine labels so you can add exercises. Labels are read on your phone and those photos aren't kept.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Steadfast uses Face ID to protect your body composition data.";
 				INFOPLIST_KEY_NSHealthClinicalHealthRecordsShareUsageDescription = "Health records are not used.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Reads sleep, HRV and resting heart rate to assess daily recovery, plus weight, body fat and workouts to track your training and body composition.";

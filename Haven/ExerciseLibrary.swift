@@ -146,7 +146,7 @@ struct ExerciseLibrary {
     static var count: Int { all.count }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // CHEST (14 exercises)
+    // CHEST (15 exercises)
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     
     static let chest: [ExerciseDefinition] = [
@@ -177,10 +177,12 @@ struct ExerciseLibrary {
         .init(id: "machine-chest-press", name: "Machine Chest Press", muscleGroup: .chest, category: .compound, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 10, weightIncrement: 5.0, formCues: ["Adjust seat so handles are at mid-chest", "Full range of motion", "Don't lock elbows aggressively at top"]),
         
         .init(id: "pec-deck", name: "Pec Deck", muscleGroup: .chest, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Slight elbow bend, squeeze at center", "Control the return — don't let it snap back"]),
+        
+        .init(id: "machine-incline-press", name: "Incline Chest Press (Machine)", muscleGroup: .chest, category: .compound, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 10, weightIncrement: 5.0, formCues: ["Seat height puts handles at upper chest", "Press up and slightly together", "Control the return — don't let the stack touch"]),
     ]
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // BACK (16 exercises)
+    // BACK (19 exercises)
     // Includes lats, rhomboids, traps, rear delts, erectors.
     // Rear delts here because they're trained with pulling.
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -217,10 +219,14 @@ struct ExerciseLibrary {
         .init(id: "straight-arm-pulldown", name: "Straight-Arm Pulldown", muscleGroup: .back, category: .isolation, equipment: .cable, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 2.5, formCues: ["Slight forward lean, arms straight with soft elbows", "Pull the bar down to thighs in an arc", "Feel the lats stretch at top and squeeze at bottom"]),
         
         .init(id: "inverted-row", name: "Inverted Row", muscleGroup: .back, category: .compound, equipment: .bodyweight, isBodyweight: true, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 0, formCues: ["Body straight — like an upside-down push-up", "Pull chest to bar, squeeze shoulder blades", "Lower feet to make it harder, raise to make easier"]),
+        
+        .init(id: "machine-seated-row", name: "Seated Row (Machine)", muscleGroup: .back, category: .compound, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 10, weightIncrement: 5.0, formCues: ["Chest on pad, tall posture", "Drive elbows back, squeeze shoulder blades", "Full stretch forward without rounding"]),
+        .init(id: "assisted-pull-up", name: "Assisted Pull-Up (Machine)", muscleGroup: .back, category: .compound, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 8, weightIncrement: 5.0, formCues: ["More counterweight = easier", "Full hang at the bottom", "Chin over handles, control the descent"]),
+        .init(id: "machine-pullover", name: "Pullover (Machine)", muscleGroup: .back, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Elbows on pads, arms drive the movement", "Full stretch overhead", "Pull down to the thighs, squeeze lats"]),
     ]
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // QUADS (14 exercises)
+    // QUADS (15 exercises)
     // Knee-dominant lower body
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     
@@ -251,10 +257,12 @@ struct ExerciseLibrary {
         
         .init(id: "wall-sit", name: "Wall Sit", muscleGroup: .quads, category: .isolation, equipment: .bodyweight, isBodyweight: true, isUnilateral: false, measurement: .time, defaultSets: 3, defaultReps: 45, weightIncrement: 0, formCues: ["Back flat against wall, thighs parallel to floor", "Knees at 90°, shins vertical", "Breathe normally — don't hold breath", "Great isometric endurance builder"]),
         .init(id: "sled-push", name: "Sled Push", muscleGroup: .quads, category: .compound, equipment: .other, isBodyweight: false, isUnilateral: false, measurement: .distance, defaultSets: 4, defaultReps: 20, weightIncrement: 10.0, formCues: ["Arms locked, hands high on the poles", "Body at 45 degrees, drive through the balls of your feet", "Short, powerful steps — don't overstride", "Weight is the plates loaded, not counting the sled"]),
+        
+        .init(id: "hip-adduction-machine", name: "Hip Adduction (Machine)", muscleGroup: .quads, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 15, weightIncrement: 5.0, formCues: ["Sit tall, back against the pad", "Squeeze legs together under control", "Slow return — feel the stretch"]),
     ]
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // HAMSTRINGS & GLUTES (20 exercises)
+    // HAMSTRINGS & GLUTES (23 exercises)
     // Hip-dominant, posterior chain
     // Critical for longevity: injury prevention, hip health,
     // lower back protection, fall prevention
@@ -299,10 +307,14 @@ struct ExerciseLibrary {
         
         .init(id: "calf-raises-seated", name: "Calf Raises (Seated)", muscleGroup: .hamstringsGlutes, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 15, weightIncrement: 5.0, formCues: ["Targets soleus (deep calf muscle)", "Full stretch and contraction", "Slow and controlled"]),
         .init(id: "sled-drag", name: "Sled Drag (Backward)", muscleGroup: .hamstringsGlutes, category: .compound, equipment: .other, isBodyweight: false, isUnilateral: false, measurement: .distance, defaultSets: 4, defaultReps: 20, weightIncrement: 10.0, formCues: ["Straps in hands, arms straight, sit back into a quarter squat", "Walk backward with small steps, heel to toe", "Keep tension on the strap the whole way", "Weight is the plates loaded, not counting the sled"]),
+        
+        .init(id: "hip-abduction-machine", name: "Hip Abduction (Machine)", muscleGroup: .hamstringsGlutes, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 15, weightIncrement: 5.0, formCues: ["Sit tall or lean slightly forward for more glute", "Push knees out under control", "Pause at full range, slow return"]),
+        .init(id: "glute-kickback-machine", name: "Glute Kickback (Machine)", muscleGroup: .hamstringsGlutes, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: true, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Brace core, keep hips square", "Drive through the heel", "Squeeze glute at the top, no lower-back arch"]),
+        .init(id: "back-extension", name: "Back Extension", muscleGroup: .hamstringsGlutes, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Pad just below hip crease", "Hinge at the hips, neutral spine", "Squeeze glutes to rise — don't hyperextend"]),
     ]
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // SHOULDERS (12 exercises)
+    // SHOULDERS (13 exercises)
     // Pressing + lateral/front raises.
     // Rear delts in Back (trained with pulling).
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -331,10 +343,12 @@ struct ExerciseLibrary {
         .init(id: "cable-external-rotation", name: "Cable External Rotation", muscleGroup: .shoulders, category: .isolation, equipment: .cable, isBodyweight: false, isUnilateral: true, measurement: .reps, defaultSets: 3, defaultReps: 15, weightIncrement: 2.5, formCues: ["Elbow at 90°, pinned to side", "Rotate forearm outward against cable", "Slow and controlled — this is prehab, not ego lifting", "Critical for rotator cuff health"]),
         
         .init(id: "pike-push-up", name: "Pike Push-Up", muscleGroup: .shoulders, category: .compound, equipment: .bodyweight, isBodyweight: true, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 10, weightIncrement: 0, formCues: ["Hips high in inverted V position", "Lower head toward the floor between hands", "Push back up to full lockout", "Progression toward handstand push-ups"]),
+        
+        .init(id: "machine-lateral-raise", name: "Lateral Raise (Machine)", muscleGroup: .shoulders, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Pads on outer arms just above elbows", "Lead with the elbows", "Stop at shoulder height, slow return"]),
     ]
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // BICEPS (10 exercises)
+    // BICEPS (11 exercises)
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     
     static let biceps: [ExerciseDefinition] = [
@@ -357,10 +371,12 @@ struct ExerciseLibrary {
         .init(id: "preacher-curl", name: "Preacher Curl", muscleGroup: .biceps, category: .isolation, equipment: .barbell, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 10, weightIncrement: 2.5, formCues: ["Upper arms flat on pad", "Full stretch at bottom — don't half rep", "Squeeze at top"]),
         
         .init(id: "cable-curl", name: "Cable Curl", muscleGroup: .biceps, category: .isolation, equipment: .cable, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 2.5, formCues: ["Constant tension from the cable", "Elbows pinned, full range of motion"]),
+        
+        .init(id: "machine-biceps-curl", name: "Biceps Curl (Machine)", muscleGroup: .biceps, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 10, weightIncrement: 5.0, formCues: ["Elbows lined up with the machine's pivot", "Upper arms flat on pad", "Full stretch at bottom, squeeze at top"]),
     ]
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // TRICEPS (11 exercises)
+    // TRICEPS (12 exercises)
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     
     static let triceps: [ExerciseDefinition] = [
@@ -385,10 +401,12 @@ struct ExerciseLibrary {
         .init(id: "dip-machine", name: "Dip Machine (Assisted)", muscleGroup: .triceps, category: .compound, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Adjust counterweight — more weight = easier", "Upright torso for tricep focus", "Full range of motion", "Good progression toward bodyweight dips"]),
         
         .init(id: "tricep-kickback", name: "Tricep Kickback", muscleGroup: .triceps, category: .isolation, equipment: .dumbbell, isBodyweight: false, isUnilateral: true, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 2.5, formCues: ["Upper arm parallel to floor, pinned to body", "Extend fully, squeeze at lockout", "Light weight — this is about contraction"]),
+        
+        .init(id: "machine-triceps-extension", name: "Triceps Extension (Machine)", muscleGroup: .triceps, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Elbows lined up with the machine's pivot", "Lock out fully, squeeze triceps", "Control the return"]),
     ]
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // CORE (22 exercises)
+    // CORE (24 exercises)
     // Anti-extension, anti-rotation, anti-lateral flexion,
     // loaded carries, and grip work.
     //
@@ -446,5 +464,8 @@ struct ExerciseLibrary {
         .init(id: "reverse-wrist-curl", name: "Reverse Wrist Curl", muscleGroup: .core, category: .isolation, equipment: .dumbbell, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 15, weightIncrement: 2.5, formCues: ["Overhand grip, forearms on thighs", "Extend wrists upward, control down", "Targets wrist extensors — balances forearm development"]),
         
         .init(id: "bear-crawl", name: "Bear Crawl", muscleGroup: .core, category: .compound, equipment: .bodyweight, isBodyweight: true, isUnilateral: false, measurement: .time, defaultSets: 3, defaultReps: 30, weightIncrement: 0, formCues: ["Hands and feet on ground, knees hovering 1 inch off floor", "Opposite hand and foot move together", "Keep hips low and level — don't pike up", "Full-body stability and coordination challenge"]),
+        
+        .init(id: "machine-ab-crunch", name: "Ab Crunch (Machine)", muscleGroup: .core, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Curl the spine — don't just hinge at hips", "Exhale and squeeze at the bottom", "Slow return to stretch"]),
+        .init(id: "rotary-torso", name: "Rotary Torso (Machine)", muscleGroup: .core, category: .isolation, equipment: .machine, isBodyweight: false, isUnilateral: false, measurement: .reps, defaultSets: 3, defaultReps: 12, weightIncrement: 5.0, formCues: ["Hips stay locked in place", "Rotate from the torso, not the arms", "Train both directions evenly"]),
     ]
 }

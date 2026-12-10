@@ -18,6 +18,11 @@ struct CreateCustomExerciseView: View {
     /// Pre-filled name from search text (if user searched for something not in library).
     var prefillName: String = ""
     
+    /// Pre-filled choices, e.g. from a machine label scan (machine, closest muscle group).
+    var prefillMuscleGroup: MuscleGroup? = nil
+    var prefillEquipment: Equipment? = nil
+    var prefillCategory: ExerciseCategory? = nil
+    
     @State private var name: String = ""
     @State private var selectedMuscleGroup: MuscleGroup = .chest
     @State private var selectedEquipment: Equipment = .dumbbell
@@ -82,6 +87,9 @@ struct CreateCustomExerciseView: View {
                 if !prefillName.isEmpty {
                     name = prefillName
                 }
+                if let prefillMuscleGroup { selectedMuscleGroup = prefillMuscleGroup }
+                if let prefillEquipment { selectedEquipment = prefillEquipment }
+                if let prefillCategory { selectedCategory = prefillCategory }
             }
         }
     }
