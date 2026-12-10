@@ -25,6 +25,7 @@ struct WorkoutLogView: View {
     @State private var exercises: [LoggingExercise] = []
     @State private var globalNotes: String = ""
     @State private var showingExercisePicker = false
+    @State private var showingMachineScan = false
     @State private var showPRCelebration = false
     @State private var detectedPRs: [(exercise: String, prs: [PersonalRecord])] = []
     @State private var isSaving = false
@@ -268,6 +269,12 @@ struct WorkoutLogView: View {
             }
             .sheet(isPresented: $showingExercisePicker) {
                 ExercisePickerView(
+                    existingExerciseNames: Set(exercises.map { $0.name }),
+                    onSelect: { definition in addExercise(definition) }
+                )
+            }
+            .sheet(isPresented: $showingMachineScan) {
+                MachineScanView(
                     existingExerciseNames: Set(exercises.map { $0.name }),
                     onSelect: { definition in addExercise(definition) }
                 )
@@ -532,10 +539,24 @@ struct WorkoutLogView: View {
     // MARK: - Add Exercise Button (empty state)
     
     private var addExerciseButton: some View {
-        Button(action: { showingExercisePicker = true }) {
-            Label("Add exercise", systemImage: "plus")
+        addExerciseRow
+    }
+    
+    /// Add from the library, or scan a machine's name plate to find it.
+    private var addExerciseRow: some View {
+        HStack(spacing: 10) {
+            Button(action: { showingExercisePicker = true }) {
+                Label("Add exercise", systemImage: "plus")
+            }
+            .buttonStyle(SteadySecondaryButtonStyle())
+            
+            Button(action: { showingMachineScan = true }) {
+                Label("Scan", systemImage: "camera.viewfinder")
+            }
+            .buttonStyle(SteadySecondaryButtonStyle())
+            .frame(width: 112)
+            .accessibilityLabel("Scan machine label")
         }
-        .buttonStyle(SteadySecondaryButtonStyle())
     }
     
     // MARK: - Exercise List with Drag-to-Reorder
@@ -593,10 +614,7 @@ struct WorkoutLogView: View {
     // MARK: - Add Exercise Section (when exercises exist)
     
     private var addExerciseSection: some View {
-        Button(action: { showingExercisePicker = true }) {
-            Label("Add exercise", systemImage: "plus")
-        }
-        .buttonStyle(SteadySecondaryButtonStyle())
+        addExerciseRow
     }
     
     // MARK: - Global Notes
