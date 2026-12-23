@@ -378,8 +378,8 @@ struct WorkoutLogView: View {
     /// Rewrites the shared copy from this screen once the workout is live.
     private func mirrorSharedState() {
         guard workoutStartTime != nil else { return }
-        let current = SharedWorkoutStore.load()?.currentExercise?.name
-            .flatMap { name in exercises.contains { $0.name == name } ? name : nil }
+        let sharedName = SharedWorkoutStore.load()?.currentExercise?.name
+        let current = exercises.first { $0.name == sharedName }?.name
         let name = current
             ?? exercises.first { ex in ex.sets.contains { !$0.isCompleted } }?.name
             ?? exercises.last?.name
