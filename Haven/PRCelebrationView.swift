@@ -11,59 +11,65 @@ struct PRCelebrationView: View {
             Color.atlasBackground
                 .ignoresSafeArea()
             
-            VStack(spacing: 32) {
-                Spacer()
-                
-                // Trophy icon with animation
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color.steadyRaised)
-                        .frame(width: 120, height: 120)
-                        .scaleEffect(showConfetti ? 1.0 : 0.8)
-                    
-                    Image(systemName: "trophy")
-                        .font(.system(size: 52, weight: .regular))
-                        .foregroundColor(.atlasAmber)
-                        .scaleEffect(showConfetti ? 1.0 : 0.5)
-                }
-                .animation(.spring(response: 0.6, dampingFraction: 0.6), value: showConfetti)
-                
-                // Title
-                VStack(spacing: 8) {
-                    Text("New best")
-                        .font(SteadyType.display(34))
-                        .foregroundColor(.atlasText)
-                    
-                    Text("You just set \(totalPRCount) new PR\(totalPRCount == 1 ? "" : "s")")
-                        .font(.system(size: 16))
-                        .foregroundColor(.atlasTextMuted)
-                }
-                
-                // PR Details
-                VStack(spacing: 16) {
-                    ForEach(Array(prs.enumerated()), id: \.offset) { index, item in
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(item.exercise)
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundColor(.atlasText)
-                            
-                            ForEach(Array(item.prs.enumerated()), id: \.offset) { prIndex, pr in
-                                PRBadge(pr: pr)
+            VStack(spacing: 0) {
+                // Scrolls when there are more records than fit; stays centered when there are few
+                GeometryReader { geometry in
+                    ScrollView {
+                        VStack(spacing: 32) {
+                            // Trophy icon with animation
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(Color.steadyRaised)
+                                    .frame(width: 120, height: 120)
+                                    .scaleEffect(showConfetti ? 1.0 : 0.8)
+
+                                Image(systemName: "trophy")
+                                    .font(.system(size: 52, weight: .regular))
+                                    .foregroundColor(.atlasAmber)
+                                    .scaleEffect(showConfetti ? 1.0 : 0.5)
                             }
+                            .animation(.spring(response: 0.6, dampingFraction: 0.6), value: showConfetti)
+
+                            // Title
+                            VStack(spacing: 8) {
+                                Text("New best")
+                                    .font(SteadyType.display(34))
+                                    .foregroundColor(.atlasText)
+
+                                Text("You just set \(totalPRCount) new PR\(totalPRCount == 1 ? "" : "s")")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.atlasTextMuted)
+                            }
+
+                            // PR Details
+                            VStack(spacing: 16) {
+                                ForEach(Array(prs.enumerated()), id: \.offset) { index, item in
+                                    VStack(alignment: .leading, spacing: 12) {
+                                        Text(item.exercise)
+                                            .font(.system(size: 20, weight: .semibold))
+                                            .foregroundColor(.atlasText)
+
+                                        ForEach(Array(item.prs.enumerated()), id: \.offset) { prIndex, pr in
+                                            PRBadge(pr: pr)
+                                        }
+                                    }
+                                    .padding(20)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color.atlasPrimary.opacity(0.1))
+                                    .cornerRadius(12)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(Color.atlasPrimary.opacity(0.3), lineWidth: 2)
+                                    )
+                                }
+                            }
+                            .padding(.horizontal, 24)
                         }
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.atlasPrimary.opacity(0.1))
-                        .cornerRadius(12)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.atlasPrimary.opacity(0.3), lineWidth: 2)
-                        )
+                        .padding(.vertical, 32)
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-                .padding(.horizontal, 24)
-                
-                Spacer()
                 
                 // Continue button
                 Button(action: onDismiss) {
@@ -76,6 +82,7 @@ struct PRCelebrationView: View {
                         .cornerRadius(12)
                 }
                 .padding(.horizontal, 24)
+                .padding(.top, 16)
                 .padding(.bottom, 40)
             }
         }
